@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Hai lần dựng không chạy cùng lúc, để khóa ký chỉ được tạo một lần
+concurrency:
+  group: dung-apk
+  cancel-in-progress: false
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -44,15 +49,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Khóa ký app
+        # Khóa ký cố định nằm trong kho dưới dạng đã mã hóa (ky/tro-ly-hop.jks.enc).
+        # Mật khẩu chỉ nằm trong GitHub Secrets (KY_MATKHAU) do anh tự đặt, không ai khác thấy.
         env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KY_MATKHAU: ${{ secrets.KY_MATKHAU }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ky.jks"; echo "KEYSTORE_FILE=$RUNNER_TEMP/ky.jks" >> "$GITHUB_ENV"; fi
+          if [ -z "$KY_MATKHAU" ]; then echo "Chưa có KY_MATKHAU: bản này ký tạm, chỉ đăng nháp"; exit 0; fi
+          if [ ! -f ky/tro-ly-hop.jks.enc ]; then
+            echo "Tạo khóa ký lần đầu"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ky.jks" -storetype PKCS12 -alias trolyhop -keyalg RSA -keysize 4096 -validity 10000 \
+              -dname "CN=Tro ly hop Ban QLDA" -storepass:env KY_MATKHAU -keypass:env KY_MATKHAU
+            mkdir -p ky
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$RUNNER_TEMP/ky.jks" -out ky/tro-ly-hop.jks.enc -pass env:KY_MATKHAU
+            git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+            git add ky/tro-ly-hop.jks.enc && git commit -m "Thêm khóa ký app đã mã hóa [skip ci]" && git push origin HEAD:main
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in ky/tro-ly-hop.jks.enc -out "$RUNNER_TEMP/ky.jks" -pass env:KY_MATKHAU
+          fi
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/ky.jks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=trolyhop" >> "$GITHUB_ENV"
 
       - name: Dựng APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KY_MATKHAU }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
@@ -72,6 +91,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Chỉ bản ký bằng khóa cố định mới được đăng là bản mới nhất (app tự cập nhật theo bản này)
+          if [ -n "$KEYSTORE_FILE" ]; then KIEU="--latest"; else KIEU="--draft"; fi
           gh release create "ban-${{ github.run_number }}" out/*.apk \
             --title "Bản thử ${{ github.run_number }}" \
-            --notes "APK dựng tự động từ mã ${{ github.sha }}. Mở trên điện thoại Android, tải file .apk rồi cài." --draft
+            --notes "APK dựng tự động từ mã ${{ github.sha }}. Mở trên điện thoại Android, tải file .apk rồi cài." $KIEU
