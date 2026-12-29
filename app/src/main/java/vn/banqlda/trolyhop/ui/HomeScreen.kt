@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,7 +45,7 @@ val LoaiHop = listOf("Giao ban hiện trường", "Giao ban Ban", "Xử lý vư�
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(onRecord: () -> Unit, onOpen: (String) -> Unit, onDictionary: () -> Unit) {
+fun HomeScreen(onRecord: () -> Unit, onOpen: (String) -> Unit, onDictionary: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val meetings by MeetingStore.all.collectAsState()
     val engine by AsrEngine.state.collectAsState()
@@ -64,9 +65,12 @@ fun HomeScreen(onRecord: () -> Unit, onOpen: (String) -> Unit, onDictionary: () 
     }
 
     Column(Modifier.fillMaxSize().background(Mau.Nen).statusBarsPadding()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp)) {
-            Text(SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("vi")).format(Date()).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
-            Text("Cuộc họp", style = MaterialTheme.typography.headlineLarge)
+        Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("vi")).format(Date()).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
+                Text("Cuộc họp", style = MaterialTheme.typography.headlineLarge)
+            }
+            IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, contentDescription = "Cài đặt", tint = Mau.Muc) }
         }
 
         // Khối ghi âm

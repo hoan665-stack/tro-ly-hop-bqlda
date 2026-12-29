@@ -69,3 +69,11 @@ fun TroLyHopTheme(content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/** Chữ kiểu Times New Roman (Tinos) cho tờ biên bản. */
+val TimesLike = FontFamily(
+    Font(R.font.tinos_regular, FontWeight.Normal),
+    Font(R.font.tinos_bold, FontWeight.Bold),
+    Font(R.font.tinos_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+    Font(R.font.tinos_bolditalic, FontWeight.Bold, androidx.compose.ui.text.font.FontStyle.Italic),
+)

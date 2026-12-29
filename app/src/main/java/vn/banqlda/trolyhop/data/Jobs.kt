@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import vn.banqlda.trolyhop.App
+import vn.banqlda.trolyhop.ai.GeminiAi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import vn.banqlda.trolyhop.record.AudioDecoder
 import vn.banqlda.trolyhop.record.Transcriber
 import java.io.File
@@ -69,5 +72,29 @@ object Jobs {
         sub.contains("amr") -> "amr"
         sub.contains("aac") -> "aac"
         else -> "m4a"
+    }
+
+    // ---- Soạn biên bản bằng Gemini ----
+    data class AiState(val meetingId: String = "", val running: Boolean = false, val error: String? = null, val note: String? = null)
+    private val _ai = MutableStateFlow(AiState())
+    val ai: StateFlow<AiState> = _ai
+
+    fun composeMinutes(ctx: Context, id: String) {
+        if (_ai.value.running) return
+        val m = MeetingStore.get(id) ?: return
+        val s = AppSettings(ctx)
+        val key = s.apiKey
+        if (key.isBlank()) { _ai.value = AiState(id, error = "Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước."); return }
+        if (m.segments.isEmpty()) { _ai.value = AiState(id, error = "Chưa có lời thoại để soạn."); return }
+        _ai.value = AiState(id, running = true)
+        App.scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { GeminiAi.compose(key, s.model, m, MeetingStore.dictionaryForAsr(ctx), s.chuTri, s.thuKy) }
+                Minutes.save(id, Minutes.build(m, r.json, s))
+                _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
+            } catch (t: Throwable) {
+                _ai.value = AiState(id, error = t.message ?: "Chưa soạn được")
+            }
+        }
     }
 }

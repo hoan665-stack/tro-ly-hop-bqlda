@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +40,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun TranscriptScreen(id: String, onBack: () -> Unit) {
+fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val all by MeetingStore.all.collectAsState()
     val m = all.firstOrNull { it.id == id }
@@ -64,6 +65,7 @@ fun TranscriptScreen(id: String, onBack: () -> Unit) {
     var nhap by remember { mutableStateOf("") }
     val dur = m.durationSec.coerceAtLeast(0.1f)
     val dangChep = job.running && job.meetingId == id
+    var tab by rememberSaveable(id) { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize().background(Mau.Nen).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,14 +82,17 @@ fun TranscriptScreen(id: String, onBack: () -> Unit) {
             }) { Icon(Icons.Rounded.Share, "Gửi lời thoại") }
         }
 
-        // Thẻ chuyển: Tóm tắt và Biên bản có ở bước sau
+        // Thẻ chuyển: Lời thoại, Tóm tắt, Biên bản
         Row(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE3E6E1)).padding(4.dp)) {
-            listOf("Lời thoại" to true, "Tóm tắt" to false, "Biên bản" to false).forEach { (t, on) ->
-                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color.White else Color.Transparent), contentAlignment = Alignment.Center) {
-                    Text(t, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Mau.Muc else Mau.MucPhu.copy(alpha = 0.6f), fontFamily = BeVietnam)
+            listOf("Lời thoại", "Tóm tắt", "Biên bản").forEachIndexed { k, t ->
+                val on = k == tab
+                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color.White else Color.Transparent).clickable(role = Role.Tab) { tab = k }, contentAlignment = Alignment.Center) {
+                    Text(t, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Mau.Muc else Mau.MucPhu, fontFamily = BeVietnam)
                 }
             }
         }
+
+        if (tab != 0) { Spacer(Modifier.height(8.dp)); MinutesPane(m, tab, onSettings); return@Column }
 
         // Thanh nghe lại, vạch vàng là chỗ đã đánh dấu
         Row(
@@ -163,9 +168,10 @@ fun TranscriptScreen(id: String, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().background(Mau.Nen).padding(16.dp, 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { Jobs.transcribe(ctx, id) }, enabled = !job.running, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Chép lời kỹ", fontFamily = BeVietnam, fontWeight = FontWeight.SemiBold) }
             Button(
-                onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
+                onClick = { tab = 2; if (vn.banqlda.trolyhop.data.Minutes.load(id) == null) Jobs.composeMinutes(ctx, id) },
+                enabled = m.segments.isNotEmpty() && !job.running, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc, disabledContainerColor = Mau.VangNhat, disabledContentColor = Mau.MucPhu),
-            ) { Text("Soạn biên bản (bước 4)", fontFamily = BeVietnam, fontWeight = FontWeight.Bold) }
+            ) { Text("Soạn biên bản", fontFamily = BeVietnam, fontWeight = FontWeight.Bold) }
         }
     }
 }

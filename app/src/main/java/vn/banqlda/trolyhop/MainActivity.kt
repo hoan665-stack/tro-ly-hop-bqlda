@@ -15,6 +15,7 @@ import vn.banqlda.trolyhop.record.RecordingService
 import vn.banqlda.trolyhop.ui.DictionaryScreen
 import vn.banqlda.trolyhop.ui.HomeScreen
 import vn.banqlda.trolyhop.ui.RecordScreen
+import vn.banqlda.trolyhop.ui.SettingsScreen
 import vn.banqlda.trolyhop.ui.TranscriptScreen
 import vn.banqlda.trolyhop.ui.TroLyHopTheme
 
@@ -34,11 +35,13 @@ class MainActivity : ComponentActivity() {
                 when {
                     route == "record" -> RecordScreen(onBack = { route = "home" })
                     route == "dict" -> DictionaryScreen(onBack = { route = "home" })
-                    route.startsWith("meeting:") -> TranscriptScreen(route.removePrefix("meeting:"), onBack = { route = "home" })
+                    route == "settings" -> SettingsScreen(onBack = { route = "home" })
+                    route.startsWith("meeting:") -> TranscriptScreen(route.removePrefix("meeting:"), onBack = { route = "home" }, onSettings = { route = "settings" })
                     else -> HomeScreen(
                         onRecord = { route = "record" },
                         onOpen = { route = "meeting:$it" },
                         onDictionary = { route = "dict" },
+                        onSettings = { route = "settings" },
                     )
                 }
             }
