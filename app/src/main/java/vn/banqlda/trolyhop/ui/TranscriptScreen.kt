@@ -1,0 +1,171 @@
+package vn.banqlda.trolyhop.ui
+
+import android.content.Intent
+import android.media.MediaPlayer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.delay
+import vn.banqlda.trolyhop.data.Jobs
+import vn.banqlda.trolyhop.data.MarkKind
+import vn.banqlda.trolyhop.data.Meeting
+import vn.banqlda.trolyhop.data.MeetingStore
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun TranscriptScreen(id: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val all by MeetingStore.all.collectAsState()
+    val m = all.firstOrNull { it.id == id }
+    val job by Jobs.state.collectAsState()
+    if (m == null) { Box(Modifier.fillMaxSize().background(Mau.Nen), contentAlignment = Alignment.Center) { Text("Không thấy cuộc họp") }; return }
+
+    val player = remember(id) { runCatching { MediaPlayer().apply { setDataSource(MeetingStore.audio(m).path); prepare() } }.getOrNull() }
+    DisposableEffect(player) { onDispose { player?.release() } }
+    var playing by remember { mutableStateOf(false) }
+    var pos by remember { mutableFloatStateOf(0f) }
+    var stopAt by remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(playing) {
+        while (playing && player != null) {
+            pos = player.currentPosition / 1000f
+            if (stopAt > 0 && pos >= stopAt) { player.pause(); playing = false; stopAt = -1f }
+            delay(100)
+        }
+    }
+    fun playFrom(t: Float, until: Float = -1f) { player ?: return; player.seekTo((t * 1000).toInt()); player.start(); stopAt = until; playing = true }
+
+    var sua by remember { mutableIntStateOf(-1) }
+    var nhap by remember { mutableStateOf("") }
+    val dur = m.durationSec.coerceAtLeast(0.1f)
+    val dangChep = job.running && job.meetingId == id
+
+    Column(Modifier.fillMaxSize().background(Mau.Nen).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Quay lại") }
+            Column(Modifier.weight(1f)) {
+                Text(m.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(SimpleDateFormat("EEEE dd/MM, HH:mm", Locale("vi")).format(Date(m.createdAt)).replaceFirstChar { it.uppercase() } + ", " + Meeting.fmt(m.durationSec), style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = {
+                val f = File(ctx.cacheDir, "share").apply { mkdirs() }.let { File(it, "loi-thoai.txt") }
+                f.writeText(m.plainText())
+                val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, m.plainText()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Gửi lời thoại"))
+            }) { Icon(Icons.Rounded.Share, "Gửi lời thoại") }
+        }
+
+        // Thẻ chuyển: Tóm tắt và Biên bản có ở bước sau
+        Row(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE3E6E1)).padding(4.dp)) {
+            listOf("Lời thoại" to true, "Tóm tắt" to false, "Biên bản" to false).forEach { (t, on) ->
+                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color.White else Color.Transparent), contentAlignment = Alignment.Center) {
+                    Text(t, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Mau.Muc else Mau.MucPhu.copy(alpha = 0.6f), fontFamily = BeVietnam)
+                }
+            }
+        }
+
+        // Thanh nghe lại, vạch vàng là chỗ đã đánh dấu
+        Row(
+            Modifier.padding(16.dp, 12.dp).clip(RoundedCornerShape(18.dp)).background(Mau.Thep).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Mau.Vang).clickable(role = Role.Button) {
+                if (playing) { player?.pause(); playing = false } else playFrom(pos)
+            }, contentAlignment = Alignment.Center) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Dừng nghe" else "Nghe", tint = Mau.Muc) }
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+                    Slider(value = (pos / dur).coerceIn(0f, 1f), onValueChange = { pos = it * dur; player?.seekTo((pos * 1000).toInt()) },
+                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Mau.VienToi), modifier = Modifier.fillMaxWidth())
+                }
+                Row { Text(Meeting.fmt(pos), fontSize = 12.sp, color = Mau.ChuSang, fontFamily = BeVietnam); Spacer(Modifier.weight(1f)); Text("${m.segments.count { it.mark != null }} chỗ đánh dấu", fontSize = 12.sp, color = Mau.ChuSang, fontFamily = BeVietnam); Spacer(Modifier.weight(1f)); Text(Meeting.fmt(dur), fontSize = 12.sp, color = Mau.ChuSang, fontFamily = BeVietnam) }
+            }
+        }
+
+        if (dangChep) Column(Modifier.padding(horizontal = 16.dp)) {
+            Text("Đang chép lời kỹ: ${(job.progress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(progress = { job.progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = Mau.Thep, trackColor = Mau.Vien)
+        }
+        if (job.meetingId == id && !job.running) (job.result ?: job.error)?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = if (job.error != null) Mau.Do else Mau.XanhLa, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+            if (m.segments.isEmpty() && !dangChep) item { Text("Chưa có lời thoại. Bấm Chép lời kỹ để chép.", color = Mau.MucPhu, modifier = Modifier.padding(vertical = 16.dp)) }
+            itemsIndexed(m.segments) { i, seg ->
+                val dangNghe = playing && pos >= seg.start && pos < seg.end
+                if (i == sua) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).border(2.dp, Mau.Thep, RoundedCornerShape(16.dp)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(Meeting.fmt(seg.start), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Mau.Thep, fontFamily = BeVietnam)
+                            // Chạm để đổi loại dấu: không dấu > Kết luận > Giao việc > Ghi chú
+                            val ke = when (seg.mark) { null -> MarkKind.KET_LUAN; MarkKind.KET_LUAN -> MarkKind.GIAO_VIEC; MarkKind.GIAO_VIEC -> MarkKind.GHI_CHU; MarkKind.GHI_CHU -> null }
+                            Text(seg.mark?.label ?: "Thêm dấu", fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = BeVietnam,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (seg.mark != null) Mau.Vang else Mau.Vien).clickable(role = Role.Button) {
+                                    MeetingStore.save(m.copy(segments = m.segments.toMutableList().also { it[i] = seg.copy(mark = ke) }))
+                                }.padding(horizontal = 8.dp, vertical = 4.dp))
+                            Spacer(Modifier.weight(1f))
+                            Text("Đang sửa", style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedTextField(value = nhap, onValueChange = { nhap = it }, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodyLarge, label = { Text("Sửa câu", fontFamily = BeVietnam) })
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { playFrom(seg.start, seg.end + 0.3f) }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Text("Nghe lại câu này", fontFamily = BeVietnam) }
+                            Button(onClick = {
+                                MeetingStore.save(m.copy(segments = m.segments.toMutableList().also { it[i] = seg.copy(text = nhap.trim()) })); sua = -1
+                            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Text("Lưu", fontFamily = BeVietnam) }
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (dangNghe) Mau.VangNhat else Color.Transparent)
+                            .clickable { sua = i; nhap = seg.text; playFrom(seg.start, seg.end + 0.3f) }.padding(vertical = 12.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(Meeting.fmt(seg.start), fontSize = 13.sp, color = Mau.MucPhu, fontFamily = BeVietnam, modifier = Modifier.width(48.dp).padding(top = 2.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            seg.mark?.let { Text(it.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = BeVietnam, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Mau.Vang).padding(horizontal = 8.dp, vertical = 2.dp)) }
+                            Text(seg.text, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    HorizontalDivider(color = Mau.Vien)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth().background(Mau.Nen).padding(16.dp, 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { Jobs.transcribe(ctx, id) }, enabled = !job.running, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Chép lời kỹ", fontFamily = BeVietnam, fontWeight = FontWeight.SemiBold) }
+            Button(
+                onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc, disabledContainerColor = Mau.VangNhat, disabledContentColor = Mau.MucPhu),
+            ) { Text("Soạn biên bản (bước 4)", fontFamily = BeVietnam, fontWeight = FontWeight.Bold) }
+        }
+    }
+}

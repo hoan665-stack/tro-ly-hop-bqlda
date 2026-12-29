@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.TroLyHop" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nen</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="nen">#F3F4F1</color>
+    <color name="thep">#17324A</color>
+    <color name="vang">#F2B705</color>
+</resources>
