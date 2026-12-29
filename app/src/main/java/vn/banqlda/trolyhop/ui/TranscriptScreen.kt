@@ -1,5 +1,9 @@
 package vn.banqlda.trolyhop.ui
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import android.content.Intent
 import android.media.MediaPlayer
 import androidx.compose.foundation.background
@@ -65,7 +69,9 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
     var nhap by remember { mutableStateOf("") }
     val dur = m.durationSec.coerceAtLeast(0.1f)
     val dangChep = job.running && job.meetingId == id
-    var tab by rememberSaveable(id) { mutableIntStateOf(0) }
+    var tab by rememberSaveable(id) { mutableIntStateOf(if (Jobs.ai.value.running && Jobs.ai.value.meetingId == id) 2 else 0) }
+    var doiTen by remember { mutableStateOf<String?>(null) }
+    var tenMoi by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().background(Mau.Nen).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,6 +126,18 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
             Text(it, style = MaterialTheme.typography.bodySmall, color = if (job.error != null) Mau.Do else Mau.XanhLa, modifier = Modifier.padding(horizontal = 16.dp))
         }
 
+        val nhan = m.speakerLabels()
+        if (nhan.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp)) {
+            Text("Người nói: chạm để gõ tên thật, tên được thay trong cả biên bản", style = MaterialTheme.typography.bodySmall, color = Mau.MucPhu)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                nhan.forEachIndexed { k, l ->
+                    Text(m.speakerName(l), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = BeVietnam, color = Color.White,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(mauNguoi(k)).clickable(role = Role.Button) { doiTen = l; tenMoi = m.speakers[l] ?: "" }.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+        }
+
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             if (m.segments.isEmpty() && !dangChep) item { Text("Chưa có lời thoại. Bấm Chép lời kỹ để chép.", color = Mau.MucPhu, modifier = Modifier.padding(vertical = 16.dp)) }
             itemsIndexed(m.segments) { i, seg ->
@@ -156,6 +174,7 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
                     ) {
                         Text(Meeting.fmt(seg.start), fontSize = 13.sp, color = Mau.MucPhu, fontFamily = BeVietnam, modifier = Modifier.width(48.dp).padding(top = 2.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (seg.speaker.isNotEmpty()) Text(m.speakerName(seg.speaker), fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = BeVietnam, color = mauNguoi(nhan.indexOf(seg.speaker)))
                             seg.mark?.let { Text(it.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = BeVietnam, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Mau.Vang).padding(horizontal = 8.dp, vertical = 2.dp)) }
                             Text(seg.text, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -168,10 +187,23 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
         Row(Modifier.fillMaxWidth().background(Mau.Nen).padding(16.dp, 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { Jobs.transcribe(ctx, id) }, enabled = !job.running, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Chép lời kỹ", fontFamily = BeVietnam, fontWeight = FontWeight.SemiBold) }
             Button(
-                onClick = { tab = 2; if (vn.banqlda.trolyhop.data.Minutes.load(id) == null) Jobs.composeMinutes(ctx, id) },
-                enabled = m.segments.isNotEmpty() && !job.running, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
+                onClick = { tab = 2; if (vn.banqlda.trolyhop.data.Minutes.load(id) == null) Jobs.geminiFromAudio(ctx, id) },
+                enabled = (m.segments.isNotEmpty() || MeetingStore.audio(m).exists()) && !job.running, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc, disabledContainerColor = Mau.VangNhat, disabledContentColor = Mau.MucPhu),
             ) { Text("Soạn biên bản", fontFamily = BeVietnam, fontWeight = FontWeight.Bold) }
         }
     }
+
+    doiTen?.let { l ->
+        AlertDialog(
+            onDismissRequest = { doiTen = null },
+            title = { Text("Tên thật của $l", fontFamily = BeVietnam) },
+            text = { OutlinedTextField(value = tenMoi, onValueChange = { tenMoi = it }, singleLine = true, label = { Text("Họ tên, chức vụ", fontFamily = BeVietnam) }) },
+            confirmButton = { TextButton(onClick = { Jobs.renameSpeaker(id, l, tenMoi); doiTen = null }) { Text("Đổi tên", fontFamily = BeVietnam) } },
+            dismissButton = { TextButton(onClick = { doiTen = null }) { Text("Thôi", fontFamily = BeVietnam) } },
+        )
+    }
 }
+
+private val MAU_NGUOI = listOf(Color(0xFF17324A), Color(0xFF2E7D5B), Color(0xFF8A4B08), Color(0xFF6A3D9A), Color(0xFFB3261E), Color(0xFF00677F), Color(0xFF5D4037), Color(0xFF455A64))
+private fun mauNguoi(k: Int) = MAU_NGUOI[(k.coerceAtLeast(0)) % MAU_NGUOI.size]

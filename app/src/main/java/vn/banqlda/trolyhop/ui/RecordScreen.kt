@@ -125,7 +125,7 @@ fun RecordScreen(onBack: () -> Unit) {
             ) { Icon(if (s.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (s.paused) "Ghi tiếp" else "Tạm dừng", tint = Color.White) }
             Box(
                 Modifier.size(96.dp).clip(CircleShape).background(Mau.DoSang.copy(alpha = 0.25f)).padding(6.dp).clip(CircleShape).background(Color.White)
-                    .clickable(role = Role.Button, onClickLabel = "Dừng và lưu", enabled = s.active) { dungLai = true },
+                    .clickable(role = Role.Button, onClickLabel = "Kết thúc", enabled = s.active) { dungLai = true },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFD93A2F))) }
             Spacer(Modifier.size(56.dp))
@@ -134,9 +134,9 @@ fun RecordScreen(onBack: () -> Unit) {
 
     if (dungLai) AlertDialog(
         onDismissRequest = { dungLai = false },
-        title = { Text("Dừng và lưu cuộc họp?", fontFamily = BeVietnam) },
-        text = { Text("Bản ghi ${Meeting.fmt(s.seconds)} sẽ được lưu cùng lời thoại.", fontFamily = BeVietnam) },
-        confirmButton = { TextButton(onClick = { dungLai = false; RecordingService.stop(ctx) }) { Text("Dừng và lưu", fontFamily = BeVietnam) } },
-        dismissButton = { TextButton(onClick = { dungLai = false }) { Text("Ghi tiếp", fontFamily = BeVietnam) } },
+        title = { Text("Kết thúc cuộc họp?", fontFamily = BeVietnam) },
+        text = { Text("Bản ghi ${Meeting.fmt(s.seconds)} sẽ được lưu. Chọn Kết thúc & tạo biên bản để Gemini nghe lại cả file, tách người nói và soạn biên bản. Bấm ra ngoài để ghi tiếp.", fontFamily = BeVietnam) },
+        confirmButton = { TextButton(onClick = { dungLai = false; RecordingService.stop(ctx, taoBienBan = true) }) { Text("Kết thúc & tạo biên bản", fontFamily = BeVietnam, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { dungLai = false; RecordingService.stop(ctx) }) { Text("Chỉ lưu", fontFamily = BeVietnam) } },
     )
 }

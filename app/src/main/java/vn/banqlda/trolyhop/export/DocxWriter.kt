@@ -60,6 +60,27 @@ object DocxWriter {
         append("</w:tr></w:tbl>")
     }
 
+    /** Bảng phân công công việc có viền: TT, nội dung, thực hiện, phối hợp, thời hạn. */
+    private fun taskTable(m: Minutes): String = buildString {
+        val w = listOf(567, 3988, 1800, 1700, 1300)
+        fun c(width: Int, t: String, b: Boolean = false, align: String = "left", req: Boolean = true) =
+            "<w:tc><w:tcPr><w:tcW w:w=\"$width\" w:type=\"dxa\"/></w:tcPr>" + p(if (req && (t == Minutes.THIEU || t == "?" || t.isBlank())) run(Minutes.THIEU, 24, color = RED) else run(t, 24, b = b), align, after = 40, before = 40) + "</w:tc>"
+        append("<w:tbl><w:tblPr><w:tblW w:w=\"${w.sum()}\" w:type=\"dxa\"/><w:tblBorders>")
+        listOf("top", "left", "bottom", "right", "insideH", "insideV").forEach { append("<w:$it w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"000000\"/>") }
+        append("</w:tblBorders><w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:left w:w=\"80\" w:type=\"dxa\"/><w:right w:w=\"80\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid>")
+        w.forEach { append("<w:gridCol w:w=\"$it\"/>") }
+        append("</w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>")
+        listOf("TT", "Nội dung công việc", "Đơn vị thực hiện", "Phối hợp", "Thời hạn").forEachIndexed { i, h -> append(c(w[i], h, b = true, align = "center")) }
+        append("</w:tr>")
+        m.ketLuan.forEachIndexed { i, k ->
+            val han = runCatching { java.text.SimpleDateFormat("dd/MM/yyyy").format(java.text.SimpleDateFormat("yyyy-MM-dd").parse(k.han)!!) }.getOrDefault(k.han)
+            append("<w:tr>"); append(c(w[0], "${i + 1}", align = "center")); append(c(w[1], k.noiDung)); append(c(w[2], k.thucHien))
+            append(c(w[3], k.phoiHop.takeIf { it != "?" } ?: "", req = false)); append(c(w[4], han, align = "center")); append("</w:tr>")
+        }
+        append("</w:tbl>")
+        append(p("", after = 60))
+    }
+
     private fun document(m: Minutes): String {
         // vùng chữ: 210 - 30 - 15 = 165 mm = 9355 twip
         val left = buildString {
@@ -82,6 +103,7 @@ object DocxWriter {
                     BlockKind.DE_MUC -> append(p(runs(blk.text, b = true), indent = 567, keep = true))
                     BlockKind.MUC_NHO -> append(p(runs(blk.text, b = true), indent = 567, keep = true))
                     BlockKind.DOAN, BlockKind.GACH -> append(p(runs(blk.text), indent = 567))
+                    BlockKind.BANG -> { append(p(runs(blk.text, b = true), indent = 567, keep = true)); append(taskTable(m)) }
                 }
             }
             val ky = { chuc: String, ten: String ->

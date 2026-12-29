@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,15 +62,17 @@ private object DoChoThieu : VisualTransformation {
 fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val ai by Jobs.ai.collectAsState()
-    var mins by remember(m.id, ai.running) { mutableStateOf(Minutes.load(m.id)) }
+    var mins by remember(m.id, ai.running, m.speakers) { mutableStateOf(Minutes.load(m.id)) }
     var thongBao by remember { mutableStateOf<String?>(null) }
     val dangSoan = ai.running && ai.meetingId == m.id
 
     Column(Modifier.fillMaxSize()) {
         if (dangSoan) Column(Modifier.padding(16.dp)) {
-            Text("Gemini đang soạn biên bản từ ${m.segments.size} câu lời thoại", style = MaterialTheme.typography.labelLarge)
+            Text(ai.stage.ifBlank { "Gemini đang soạn biên bản" } + if (ai.progress >= 0f) ": ${(ai.progress * 100).toInt()}%" else "", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)), color = Mau.Thep, trackColor = Mau.Vien)
+            if (ai.progress >= 0f) LinearProgressIndicator(progress = { ai.progress }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)), color = Mau.Thep, trackColor = Mau.Vien)
+            else LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)), color = Mau.Thep, trackColor = Mau.Vien)
+            Text("Cuộc họp 1 giờ thường mất vài phút. Anh có thể rời màn hình này, app vẫn làm tiếp.", style = MaterialTheme.typography.bodySmall, color = Mau.MucPhu, modifier = Modifier.padding(top = 6.dp))
         }
         if (ai.meetingId == m.id && !ai.running) (ai.error ?: ai.note)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = if (ai.error != null) Mau.Do else Mau.XanhLa, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -81,12 +84,22 @@ fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
         if (cur == null) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Chưa có biên bản", style = MaterialTheme.typography.titleMedium)
-                Text("Gemini đọc lời thoại và các chỗ anh đánh dấu, rồi soạn tóm tắt và biên bản theo Mẫu 1.9 NĐ 30/2020. Anh sửa trực tiếp trên tờ biên bản trước khi xuất Word.", style = MaterialTheme.typography.bodyMedium, color = Mau.MucPhu)
+                Text("Gemini nghe lại toàn bộ file ghi âm, gỡ băng, tách từng người nói, rồi soạn tóm tắt và biên bản theo Mẫu 1.9 NĐ 30/2020 kèm bảng phân công. Anh sửa trực tiếp trên tờ biên bản trước khi xuất Word.", style = MaterialTheme.typography.bodyMedium, color = Mau.MucPhu)
+                Text("Gói Gemini miễn phí cho phép Google dùng nội dung gửi lên. Không dùng cho cuộc họp có nội dung mật.", style = MaterialTheme.typography.bodySmall, color = Mau.Do)
             }
         } else if (tab == 1) {
             LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Text(cur.tomTat.ifBlank { "Chưa có tóm tắt." }, style = MaterialTheme.typography.bodyLarge) }
-                item { Text("Kết luận (${cur.ketLuan.size})", style = MaterialTheme.typography.titleMedium) }
+                if (cur.tomTatNguoi.isNotEmpty()) {
+                    item { Text("Ý kiến từng người", style = MaterialTheme.typography.titleMedium) }
+                    itemsIndexed(cur.tomTatNguoi) { _, t ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(12.dp)) {
+                            Text(t.nguoi, style = MaterialTheme.typography.titleSmall, color = Mau.Thep)
+                            Text(t.tomTat, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                item { Text("Phân công công việc (${cur.ketLuan.size})", style = MaterialTheme.typography.titleMedium) }
                 itemsIndexed(cur.ketLuan) { i, k ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${i + 1}. ${k.noiDung}", style = MaterialTheme.typography.titleSmall)
@@ -105,8 +118,22 @@ fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
 
         // Thanh lệnh
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { Jobs.composeMinutes(ctx, m.id) }, enabled = !ai.running, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) {
-                Text(if (cur == null) "Soạn bằng Gemini" else "Soạn lại", fontFamily = BeVietnam, fontWeight = FontWeight.SemiBold)
+            if (cur == null) Button(onClick = { Jobs.geminiFromAudio(ctx, m.id) }, enabled = !ai.running, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc)) {
+                Text("Gemini nghe lại và soạn biên bản", fontFamily = BeVietnam, fontWeight = FontWeight.Bold)
+            } else {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { menu = true }, enabled = !ai.running, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Thêm", fontFamily = BeVietnam, fontWeight = FontWeight.SemiBold) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Copy biên bản", fontFamily = BeVietnam) }, onClick = { menu = false
+                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Biên bản", cur.plainText()))
+                            thongBao = "Đã copy biên bản, anh dán vào Zalo hoặc email" })
+                        DropdownMenuItem(text = { Text("Tải file ghi âm", fontFamily = BeVietnam) }, onClick = { menu = false; thongBao = "Đang chuẩn bị file ghi âm"; vn.banqlda.trolyhop.App.scope.launch(kotlinx.coroutines.Dispatchers.IO) { thongBao = taiGhiAm(ctx, m) } })
+                        DropdownMenuItem(text = { Text("Gemini nghe lại và soạn lại", fontFamily = BeVietnam) }, onClick = { menu = false; Jobs.geminiFromAudio(ctx, m.id) })
+                        DropdownMenuItem(text = { Text("Soạn lại từ lời thoại đã sửa", fontFamily = BeVietnam) }, onClick = { menu = false; Jobs.composeMinutes(ctx, m.id) })
+                    }
+                }
             }
             if (cur != null) Button(
                 onClick = { thongBao = xuatWord(ctx, m, cur) },
@@ -143,6 +170,23 @@ private fun Sheet(m: Minutes, modifier: Modifier, onChange: (Minutes) -> Unit) {
             }
         }
         itemsIndexed(m.blocks) { i, b ->
+            if (b.kind == BlockKind.BANG) {
+                Column(Modifier.fillMaxWidth().background(Color.White).padding(start = 26.dp, end = 14.dp, bottom = 6.dp)) {
+                    Text(b.text, style = t.copy(fontWeight = FontWeight.Bold, textIndent = TextIndent(firstLine = 16.sp)))
+                    Row(Modifier.fillMaxWidth().border(0.5.dp, Color.Black).padding(4.dp)) {
+                        listOf("TT" to 0.08f, "Nội dung" to 0.42f, "Thực hiện" to 0.28f, "Hạn" to 0.22f).forEach { (h, w) -> Text(h, style = t.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), modifier = Modifier.weight(w)) }
+                    }
+                    m.ketLuan.forEachIndexed { k, c ->
+                        Row(Modifier.fillMaxWidth().border(0.5.dp, Color.Black).padding(4.dp)) {
+                            listOf("${k + 1}" to 0.08f, c.noiDung to 0.42f, c.thucHien.ifBlank { "?" } to 0.28f, c.han.ifBlank { "?" } to 0.22f).forEach { (v, w) ->
+                                Text(v, style = t.copy(fontSize = 10.sp, lineHeight = 13.sp, color = if (v == "?") Color(0xFFC00000) else Color.Black), modifier = Modifier.weight(w))
+                            }
+                        }
+                    }
+                    Text("Bảng dựng từ các kết luận. Sửa ở thẻ Tóm tắt hoặc soạn lại.", style = t.copy(fontSize = 9.sp, fontStyle = FontStyle.Italic, color = Color.Gray))
+                }
+                return@itemsIndexed
+            }
             val st = when (b.kind) {
                 BlockKind.DE_MUC, BlockKind.MUC_NHO -> t.copy(fontWeight = FontWeight.Bold)
                 else -> t.copy(textAlign = TextAlign.Justify)
@@ -203,3 +247,15 @@ private fun xuatWord(ctx: Context, meeting: Meeting, m: Minutes): String {
         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Gửi biên bản"))
     return if (luu) "Đã lưu $ten vào thư mục Tải xuống/Tro ly hop" else "Đã tạo $ten"
 }
+
+/** Lưu file ghi âm (đã nén AAC, nhẹ) vào Tải xuống/Tro ly hop và mở bảng chia sẻ. */
+private fun taiGhiAm(ctx: Context, m: Meeting): String = runCatching {
+    val src = Jobs.compressed(ctx, m)
+    val ten = "Ghi-am-" + m.title.replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-') + ".aac"
+    val cv = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, ten); put(MediaStore.Downloads.MIME_TYPE, "audio/aac"); put(MediaStore.Downloads.RELATIVE_PATH, "Download/Tro ly hop")
+    }
+    val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)!!
+    ctx.contentResolver.openOutputStream(uri)!!.use { o -> src.inputStream().use { it.copyTo(o) } }
+    "Đã lưu $ten vào thư mục Tải xuống/Tro ly hop"
+}.getOrElse { "Chưa lưu được file ghi âm: ${it.message}" }

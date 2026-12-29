@@ -74,4 +74,4 @@ jobs:
         run: |
           gh release create "ban-${{ github.run_number }}" out/*.apk \
             --title "Bản thử ${{ github.run_number }}" \
-            --notes "APK dựng tự động từ mã ${{ github.sha }}. Mở trên điện thoại Android, tải file .apk rồi cài." --latest
+            --notes "APK dựng tự động từ mã ${{ github.sha }}. Mở trên điện thoại Android, tải file .apk rồi cài." --draft

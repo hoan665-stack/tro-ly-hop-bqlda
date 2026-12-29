@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        vn.banqlda.trolyhop.update.Updater.check(this)
         setContent {
             TroLyHopTheme {
                 // "home", "record", "dict", "meeting:<id>"

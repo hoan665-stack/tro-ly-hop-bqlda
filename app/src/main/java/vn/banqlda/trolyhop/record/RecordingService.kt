@@ -55,6 +55,7 @@ data class LiveState(
     val lagSec: Float = 0f,
     val finishedId: String? = null,
     val error: String? = null,
+    val taoBienBan: Boolean = false,
 )
 
 /**
@@ -73,7 +74,7 @@ class RecordingService : Service() {
             _live.value = LiveState(active = true, meetingId = UUID.randomUUID().toString(), title = title, type = type)
             ctx.startForegroundService(Intent(ctx, RecordingService::class.java))
         }
-        fun stop(ctx: Context) { ctx.startService(Intent(ctx, RecordingService::class.java).setAction(ACTION_STOP)) }
+        fun stop(ctx: Context, taoBienBan: Boolean = false) { _live.update { it.copy(taoBienBan = taoBienBan) }; ctx.startService(Intent(ctx, RecordingService::class.java).setAction(ACTION_STOP)) }
         fun togglePause() { _live.update { it.copy(paused = !it.paused) } }
         fun mark(kind: MarkKind) { _live.update { it.copy(markers = it.markers + Marker(it.seconds, kind)) } }
         fun consumeFinished() { _live.update { it.copy(finishedId = null) } }
@@ -208,6 +209,7 @@ class RecordingService : Service() {
         }
         val segs = Meeting.applyMarkers(s.segments + (if (s.partial.isNotBlank()) listOf(Segment(s.seconds - 2, s.seconds, s.partial)) else emptyList()), s.markers)
         MeetingStore.save(Meeting(s.meetingId, s.title, s.type, System.currentTimeMillis(), s.seconds, "ghi-am.wav", segs, s.markers))
+        if (s.taoBienBan) vn.banqlda.trolyhop.data.Jobs.geminiFromAudio(applicationContext, s.meetingId)
         _live.value = LiveState(finishedId = s.meetingId)
         stopSelfClean()
     }

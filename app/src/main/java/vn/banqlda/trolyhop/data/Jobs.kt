@@ -75,7 +75,7 @@ object Jobs {
     }
 
     // ---- Soạn biên bản bằng Gemini ----
-    data class AiState(val meetingId: String = "", val running: Boolean = false, val error: String? = null, val note: String? = null)
+    data class AiState(val meetingId: String = "", val running: Boolean = false, val error: String? = null, val note: String? = null, val stage: String = "", val progress: Float = -1f)
     private val _ai = MutableStateFlow(AiState())
     val ai: StateFlow<AiState> = _ai
 
@@ -96,5 +96,60 @@ object Jobs {
                 _ai.value = AiState(id, error = t.message ?: "Chưa soạn được")
             }
         }
+    }
+
+    /** File AAC nén của cuộc họp (dùng để gửi Gemini và tải về). Nén nếu chưa có. */
+    fun compressed(ctx: Context, m: Meeting, onProgress: (Float) -> Unit = {}): File {
+        val out = File(MeetingStore.dir(m.id), "ghi-am-nen.aac")
+        val src = MeetingStore.audio(m)
+        if (!out.exists() || out.lastModified() < src.lastModified()) vn.banqlda.trolyhop.record.AacEncoder.encode(ctx.applicationContext, src, out, m.durationSec, onProgress)
+        return out
+    }
+
+    /**
+     * Gemini nghe lại toàn bộ file ghi âm: nén, gửi lên, gỡ băng tách người nói, rồi soạn biên bản.
+     * Lời thoại chép trực tiếp trên máy được giữ lại trong loi-thoai-truc-tiep.json.
+     */
+    fun geminiFromAudio(ctx: Context, id: String) {
+        if (_ai.value.running) return
+        val m = MeetingStore.get(id) ?: return
+        val app = ctx.applicationContext
+        val s = AppSettings(app)
+        val key = s.apiKey
+        if (key.isBlank()) { _ai.value = AiState(id, error = "Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước."); return }
+        if (!MeetingStore.audio(m).exists()) { composeMinutes(ctx, id); return }
+        _ai.value = AiState(id, running = true, stage = "Đang nén file ghi âm", progress = 0f)
+        App.scope.launch {
+            var up: GeminiAi.Uploaded? = null
+            try {
+                val f = withContext(Dispatchers.IO) { compressed(app, m) { p -> _ai.value = _ai.value.copy(progress = p) } }
+                _ai.value = _ai.value.copy(stage = "Đang gửi file ghi âm lên Gemini (${f.length() / 1_048_576 + 1} MB)", progress = 0f)
+                up = withContext(Dispatchers.IO) { GeminiAi.upload(key, f, "audio/aac", m.title.take(60)) { p -> _ai.value = _ai.value.copy(progress = p) } }
+                _ai.value = _ai.value.copy(stage = "Gemini đang nghe lại và gỡ băng, tách người nói", progress = -1f)
+                val t = withContext(Dispatchers.IO) { GeminiAi.transcribe(key, s.model, up!!, m, MeetingStore.dictionaryForAsr(app), m.durationSec) }
+                val cur = MeetingStore.get(id) ?: m
+                val backup = File(MeetingStore.dir(id), "loi-thoai-truc-tiep.json")
+                if (!cur.diarized && !backup.exists()) backup.writeText(cur.toJson().toString())
+                val named = cur.copy(segments = Meeting.applyMarkers(t.segments, cur.markers), diarized = true, speakers = t.names + cur.speakers.filterKeys { k -> t.segments.any { it.speaker == k } })
+                MeetingStore.save(named)
+                _ai.value = _ai.value.copy(stage = "Gemini đang soạn biên bản")
+                val r = withContext(Dispatchers.IO) { GeminiAi.compose(key, s.model, named, MeetingStore.dictionaryForAsr(app), s.chuTri, s.thuKy) }
+                Minutes.save(id, Minutes.build(named, r.json, s))
+                _ai.value = AiState(id, note = "Gemini đã gỡ băng, tách ${named.speakerLabels().size} người nói và soạn biên bản. Anh bấm vào tên người nói ở thẻ Lời thoại để đổi tên thật.")
+            } catch (t: Throwable) {
+                _ai.value = AiState(id, error = t.message ?: "Chưa xử lý được")
+            } finally {
+                up?.let { u -> withContext(Dispatchers.IO) { GeminiAi.deleteFile(key, u.name) } }
+            }
+        }
+    }
+
+    /** Đổi nhãn người nói thành tên thật, cả trong lời thoại và biên bản. */
+    fun renameSpeaker(id: String, label: String, name: String) {
+        val m = MeetingStore.get(id) ?: return
+        val old = m.speakerName(label)
+        val nn = name.trim()
+        MeetingStore.save(m.copy(speakers = m.speakers + (label to nn)))
+        Minutes.load(id)?.let { Minutes.save(id, it.rename(old, nn.ifBlank { label })) }
     }
 }

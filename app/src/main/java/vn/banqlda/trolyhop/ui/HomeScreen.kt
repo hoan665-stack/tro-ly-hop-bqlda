@@ -73,6 +73,27 @@ fun HomeScreen(onRecord: () -> Unit, onOpen: (String) -> Unit, onDictionary: () 
             IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, contentDescription = "Cài đặt", tint = Mau.Muc) }
         }
 
+        // Có bản mới: tải và mở trình cài đặt của Android
+        val up by vn.banqlda.trolyhop.update.Updater.state.collectAsState()
+        if (up.newVersion > 0) Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Mau.VangNhat).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Có bản mới số ${up.newVersion}", style = MaterialTheme.typography.titleSmall)
+                Text(when {
+                    up.error != null -> up.error!!
+                    up.downloading -> "Đang tải ${(up.progress * 100).toInt()}% của ${up.sizeMb} MB"
+                    up.ready != null -> "Đã tải xong. Bấm Cài đặt, rồi chọn Cập nhật"
+                    else -> "${up.sizeMb} MB, giữ nguyên các cuộc họp đã lưu"
+                }, style = MaterialTheme.typography.bodySmall)
+            }
+            Button(onClick = { if (up.ready != null) vn.banqlda.trolyhop.update.Updater.install(ctx) else vn.banqlda.trolyhop.update.Updater.download(ctx) },
+                enabled = !up.downloading, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Mau.Thep)) {
+                Text(if (up.ready != null) "Cài đặt" else "Cập nhật", fontFamily = BeVietnam)
+            }
+        }
+
         // Khối ghi âm
         Column(
             Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp)).background(Mau.Thep).padding(20.dp),

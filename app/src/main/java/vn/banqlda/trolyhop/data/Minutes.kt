@@ -8,11 +8,13 @@ import java.util.Date
 import java.util.Locale
 
 /** Loại đoạn trong biên bản: đề mục in đậm, mục nhỏ, đoạn văn, gạch đầu dòng. */
-enum class BlockKind { DE_MUC, MUC_NHO, DOAN, GACH }
+/** BANG: chỗ đặt bảng phân công công việc (dựng từ danh sách kết luận). */
+enum class BlockKind { DE_MUC, MUC_NHO, DOAN, GACH, BANG }
 data class Block(val kind: BlockKind, val text: String)
 
 /** Một kết luận đủ 4 yếu tố (để theo dõi ở bước sau). */
 data class Conclusion(val noiDung: String, val thucHien: String, val phoiHop: String, val han: String, val hoSo: String)
+data class SpeakerSummary(val nguoi: String, val tomTat: String)
 
 /**
  * Biên bản họp theo Mẫu 1.9 Phụ lục III NĐ 30/2020/NĐ-CP.
@@ -33,7 +35,35 @@ data class Minutes(
     val canhBao: List<String>,
     val chinhThuc: Boolean = false,
     val taoLuc: Long = System.currentTimeMillis(),
+    val tomTatNguoi: List<SpeakerSummary> = emptyList(),
 ) {
+    /** Đổi một tên (hoặc nhãn "Người nói N") thành tên khác trong toàn bộ biên bản. */
+    fun rename(old: String, new: String): Minutes {
+        if (old.isBlank() || new.isBlank() || old == new) return this
+        val re = Regex(Regex.escape(old) + "(?![0-9])")
+        fun r(t: String) = re.replace(t, Regex.escapeReplacement(new))
+        return copy(
+            tenCuocHop = r(tenCuocHop), blocks = blocks.map { it.copy(text = r(it.text)) }, thuKy = r(thuKy), chuToa = r(chuToa),
+            tomTat = r(tomTat), canhBao = canhBao.map(::r),
+            ketLuan = ketLuan.map { it.copy(noiDung = r(it.noiDung), thucHien = r(it.thucHien), phoiHop = r(it.phoiHop)) },
+            tomTatNguoi = tomTatNguoi.map { SpeakerSummary(r(it.nguoi), r(it.tomTat)) },
+        )
+    }
+
+    /** Văn bản thuần để copy dán vào Zalo, email. */
+    fun plainText(): String = buildString {
+        if (coQuanChuQuan.isNotBlank()) appendLine(coQuanChuQuan.uppercase())
+        appendLine(tenBan.uppercase()); appendLine("Số: $so"); appendLine()
+        appendLine("BIÊN BẢN"); appendLine(tenCuocHop); appendLine()
+        blocks.forEach { b ->
+            if (b.kind == BlockKind.BANG) {
+                appendLine(b.text)
+                ketLuan.forEachIndexed { i, k -> appendLine("${i + 1}. ${k.noiDung} | Thực hiện: ${k.thucHien.ifBlank { "?" }}" + (if (k.phoiHop.isNotBlank()) " | Phối hợp: ${k.phoiHop}" else "") + " | Hạn: ${k.han.ifBlank { "?" }}") }
+            } else appendLine(b.text)
+        }
+        appendLine(); appendLine("THƯ KÝ: $thuKy"); appendLine("CHỦ TỌA: $chuToa")
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("coQuanChuQuan", coQuanChuQuan); put("tenBan", tenBan); put("so", so); put("tenCuocHop", tenCuocHop)
         put("blocks", JSONArray().apply { blocks.forEach { put(JSONObject().put("k", it.kind.name).put("t", it.text)) } })
@@ -41,6 +71,7 @@ data class Minutes(
         put("noiNhan", JSONArray(noiNhan)); put("tomTat", tomTat); put("canhBao", JSONArray(canhBao))
         put("ketLuan", JSONArray().apply { ketLuan.forEach { put(JSONObject().put("noi_dung", it.noiDung).put("thuc_hien", it.thucHien).put("phoi_hop", it.phoiHop).put("han", it.han).put("ho_so", it.hoSo)) } })
         put("chinhThuc", chinhThuc); put("taoLuc", taoLuc)
+        put("tomTatNguoi", JSONArray().apply { tomTatNguoi.forEach { put(JSONObject().put("nguoi", it.nguoi).put("tom_tat", it.tomTat)) } })
     }
 
     companion object {
@@ -56,8 +87,11 @@ data class Minutes(
             o.optString("thuKy"), o.optString("chuToa"), o.optString("chuToaChucVu"),
             strings(o.optJSONArray("noiNhan")), o.optString("tomTat"),
             conclusions(o.optJSONArray("ketLuan")), strings(o.optJSONArray("canhBao")),
-            o.optBoolean("chinhThuc"), o.optLong("taoLuc"),
+            o.optBoolean("chinhThuc"), o.optLong("taoLuc"), speakers(o.optJSONArray("tomTatNguoi")),
         )
+
+        fun speakers(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optString("tom_tat").isNotBlank() }.map { SpeakerSummary(it.optString("nguoi"), it.optString("tom_tat")) }
 
         fun strings(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
         fun conclusions(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map {
@@ -120,6 +154,7 @@ data class Minutes(
                 val hoSo = k.hoSo.takeIf { it.isNotBlank() && it != "?" }?.let { " Hồ sơ: $it." } ?: ""
                 add(BlockKind.DOAN, "$muc.${i + 1}. ${k.noiDung.trimEnd('.')}. Đơn vị thực hiện: ${v(k.thucHien)}$phoiHop. Thời hạn: ${ngay(k.han)}.$hoSo")
             }
+            if (kl.isNotEmpty()) b += Block(BlockKind.BANG, "Bảng phân công công việc:")
             muc++
             ai.optJSONArray("chua_thong_nhat")?.takeIf { it.length() > 0 }?.let { a ->
                 add(BlockKind.MUC_NHO, "${muc++}. Các vấn đề chưa thống nhất")
@@ -134,6 +169,7 @@ data class Minutes(
                 blocks = b, thuKy = thuKyTen, chuToa = chuTriTen, chuToaChucVu = chuTriCv,
                 noiNhan = s.noiNhan.lines().map { it.trim() }.filter { it.isNotEmpty() },
                 tomTat = ai.optString("tom_tat"), ketLuan = kl, canhBao = strings(ai.optJSONArray("canh_bao")),
+                tomTatNguoi = speakers(ai.optJSONArray("tom_tat_nguoi")),
             )
         }
     }
