@@ -20,15 +20,25 @@ object Jobs {
     val state: StateFlow<JobState> = _state
     private var job: Job? = null
 
-    /** Chép file ghi âm anh chọn: sao chép vào máy, tạo cuộc họp, chép lời. Trả id cuộc họp. */
+    /** Chép file ghi âm anh chọn: tạo cuộc họp ngay, sao chép file vào máy và chép lời ở nền. Trả id cuộc họp. */
     fun importFile(ctx: Context, uri: Uri, title: String, type: String): String {
+        val app = ctx.applicationContext
         val id = UUID.randomUUID().toString()
-        val name = ctx.contentResolver.getType(uri)?.substringAfter('/')?.let { "ghi-am.${ext(it)}" } ?: "ghi-am.m4a"
-        val dest = File(MeetingStore.dir(id), name)
-        ctx.contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { i.copyTo(it) } }
-        val dur = runCatching { AudioDecoder.duration(ctx, Uri.fromFile(dest)) }.getOrDefault(0f)
-        MeetingStore.save(Meeting(id, title, type, System.currentTimeMillis(), dur, name, emptyList(), emptyList()))
-        transcribe(ctx, id)
+        val name = app.contentResolver.getType(uri)?.substringAfter('/')?.let { "ghi-am.${ext(it)}" } ?: "ghi-am.m4a"
+        MeetingStore.save(Meeting(id, title, type, System.currentTimeMillis(), 0f, name, emptyList(), emptyList()))
+        _state.value = JobState(id, running = true)
+        App.scope.launch {
+            try {
+                val dest = File(MeetingStore.dir(id), name)
+                app.contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { i.copyTo(it, 1 shl 16) } }
+                val dur = runCatching { AudioDecoder.duration(app, Uri.fromFile(dest)) }.getOrDefault(0f)
+                MeetingStore.get(id)?.let { MeetingStore.save(it.copy(durationSec = dur)) }
+                _state.value = JobState()
+                transcribe(app, id)
+            } catch (t: Throwable) {
+                _state.value = JobState(id, error = "Không đọc được file: ${t.message}")
+            }
+        }
         return id
     }
 
