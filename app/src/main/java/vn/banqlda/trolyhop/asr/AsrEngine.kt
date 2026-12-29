@@ -43,8 +43,8 @@ object AsrEngine {
         try {
             _state.value = EngineState.Preparing("Đang chuẩn bị mô hình tiếng Việt (chỉ lần đầu)")
             val dir = File(ctx.filesDir, "models").apply { mkdirs() }
-            val asr = unpack(ctx, "models/vi.tzf.gz", File(dir, "vi.tzf"))
-            val vad = unpack(ctx, "models/silero_vad.onnx.gz", File(dir, "silero_vad.onnx"))
+            val asr = unpack(ctx, "models/vi.tzf", File(dir, "vi.tzf"))
+            val vad = unpack(ctx, "models/silero_vad.onnx", File(dir, "silero_vad.onnx"))
             val big = TinyAsr.pinBigCores()
             _state.value = EngineState.Preparing("Đang nạp mô hình")
             models = TinyAsr.load(asr.path, vad.path, if (big > 0) big.coerceAtMost(4) else 2)
@@ -56,11 +56,14 @@ object AsrEngine {
         models
     }
 
+    /** Chép mô hình từ APK ra máy (lần đầu). Công cụ dựng APK tự giải nén file .gz trong assets, nên thử cả hai tên. */
     private fun unpack(ctx: Context, asset: String, out: File): File {
         val stamp = File(out.path + ".ok")
         if (out.exists() && stamp.exists()) return out
         val tmp = File(out.path + ".tmp")
-        ctx.assets.open(asset).use { raw -> GZIPInputStream(raw, 1 shl 16).use { gz -> tmp.outputStream().use { gz.copyTo(it, 1 shl 16) } } }
+        val plain = runCatching { ctx.assets.open(asset) }.getOrNull()
+        val input = plain ?: GZIPInputStream(ctx.assets.open("$asset.gz"), 1 shl 16)
+        input.use { i -> tmp.outputStream().use { i.copyTo(it, 1 shl 16) } }
         tmp.renameTo(out)
         stamp.writeText("1")
         return out
