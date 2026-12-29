@@ -53,7 +53,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (khongGui) Mau.VangNhat else androidx.compose.ui.graphics.Color.White).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Không gửi ra ngoài", style = MaterialTheme.typography.titleSmall)
-                    Text("Bật cho cuộc họp có thông tin công vụ hoặc mật. App chỉ ghi âm và chép lời ngay trên máy, không gửi gì cho Gemini. Biên bản lập từ mẫu trống để thư ký tự điền.", style = MaterialTheme.typography.bodySmall)
+                    Text("Bật cho cuộc họp có thông tin công vụ hoặc mật. App chỉ ghi âm và chép lời ngay trên máy, không gửi gì cho Gemini. Biên bản được lập ngay trên máy từ lời thoại: thành phần, chủ trì, kết luận; chỗ thiếu thư ký điền tay.", style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.width(8.dp))
                 Switch(checked = khongGui, onCheckedChange = { khongGui = it; s.khongGuiRaNgoai = it })

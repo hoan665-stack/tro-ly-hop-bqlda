@@ -192,14 +192,14 @@ object GeminiAi {
             1. Tách người phát biểu theo giọng nói. Gán nhãn "Người nói 1", "Người nói 2"... theo thứ tự lần đầu lên tiếng. Cùng một giọng thì luôn cùng một nhãn.
             2. Mỗi lượt phát biểu là một mục: nhãn người nói, thời điểm bắt đầu dạng mm:ss (hoặc h:mm:ss nếu quá 1 giờ), lời nói.
             3. Ghi đúng lời đã nói, chỉ bỏ tiếng ậm ừ và lặp từ vô nghĩa. Giữ nguyên con số, ngày tháng, số hiệu văn bản, tên người, tên đơn vị. Đoạn nghe không rõ ghi [không nghe rõ]. Không thêm nội dung không có trong file.
-            4. Ở nguoi_noi: với mỗi nhãn, nếu trong cuộc họp có người gọi tên hoặc tự giới thiệu thì ghi tên và chức vụ vào ten_goi_y; không chắc thì để rỗng.
+            4. Đầu cuộc họp thường có phần giới thiệu thành phần tham dự và người chủ trì. Dùng phần giới thiệu đó, lời mời phát biểu ("xin mời anh/chị ... phát biểu") và lời tự giới thiệu để gắn tên cho từng nhãn: ở nguoi_noi ghi ten_goi_y dạng "Họ tên, chức vụ, đơn vị" (bỏ phần không biết). Người chủ trì thường là người khai mạc, điều hành, mời phát biểu và kết luận cuối buổi: ghi vai_tro là "chủ trì". Thư ký ghi "thư ký". Người khác để vai_tro rỗng. Không chắc tên thì để ten_goi_y rỗng.
         """.trimIndent()
         val gen = JSONObject()
             .put("temperature", 0.1)
             .put("maxOutputTokens", 65536)
             .put("responseMimeType", "application/json")
             .put("responseSchema", obj(
-                "nguoi_noi" to arr(obj("nhan" to str(), "ten_goi_y" to str())),
+                "nguoi_noi" to arr(obj("nhan" to str(), "ten_goi_y" to str(), "vai_tro" to str())),
                 "loi_thoai" to arr(obj("nguoi" to str(), "bat_dau" to str(), "noi_dung" to str())),
             ))
         thinking(model, 1024)?.let { gen.put("thinkingConfig", it) }
@@ -219,7 +219,8 @@ object GeminiAi {
         }
         if (segs.isEmpty()) throw IllegalStateException("Gemini không nghe được lời nói nào trong file")
         val names = r.json.optJSONArray("nguoi_noi")?.let { n -> (0 until n.length()).map { n.getJSONObject(it) }
-            .filter { it.optString("ten_goi_y").isNotBlank() }.associate { it.optString("nhan") to it.optString("ten_goi_y") } } ?: emptyMap()
+            .filter { it.optString("ten_goi_y").isNotBlank() }
+            .associate { o -> o.optString("nhan") to (o.optString("ten_goi_y").trim() + (o.optString("vai_tro").trim().takeIf { v -> v.isNotEmpty() && !o.optString("ten_goi_y").contains(v, true) }?.let { v -> " ($v)" } ?: "")) } } ?: emptyMap()
         return Transcript(segs, names, r.model)
     }
 
@@ -231,6 +232,8 @@ object GeminiAi {
     private val SYSTEM = """
         Bạn là thư ký cuộc họp của một cơ quan, đơn vị tại Việt Nam (cơ quan nhà nước, đơn vị sự nghiệp, doanh nghiệp hoặc tổ chức). Từ lời thoại cuộc họp, soạn nội dung tóm tắt và biên bản họp theo Nghị định 30/2020/NĐ-CP (Mẫu 1.9 Biên bản). Trả về đúng một đối tượng JSON theo lược đồ.
         Quy tắc:
+        0. Thành phần tham dự, chủ trì, thư ký: lấy từ phần giới thiệu đầu cuộc họp (người điều hành giới thiệu đại biểu, đơn vị) và lời tự giới thiệu. Ghi đủ từng đơn vị và người được giới thiệu.
+        0b. Kết luận: lấy từ phần phát biểu kết luận của người chủ trì (thường ở cuối, mở đầu bằng "tôi kết luận", "thống nhất", "giao", "đề nghị"). Ghi lại đủ từng nội dung chủ trì chốt hoặc giao, mỗi việc một kết luận, với đơn vị thực hiện, phối hợp và thời hạn đúng như chủ trì nói. Chỉ ghi "?" ở yếu tố chủ trì không nói tới.
         1. Xếp nội dung theo diễn biến: báo cáo của các đơn vị, ý kiến thảo luận theo từng vấn đề, kết luận của chủ trì. Bỏ chuyện ngoài lề.
         2. Ý kiến từng đơn vị: tóm tắt, giữ ý chính và con số, không chép nguyên văn, văn phong hành chính, câu đầy đủ.
         3. Kết luận là điều chủ trì chốt, không phải ý kiến của một người. Mỗi kết luận đủ 4 yếu tố: nội dung, một đơn vị đầu mối thực hiện (đơn vị khác ghi vào phối hợp), thời hạn dạng YYYY-MM-DD tính từ ngày họp, văn bản hoặc hồ sơ liên quan. Thiếu yếu tố nào thì ghi "?". Việc chưa quyết được thì chuyển thành việc có hạn.
