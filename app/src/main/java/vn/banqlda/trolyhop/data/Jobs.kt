@@ -152,8 +152,16 @@ object Jobs {
     /** Biên bản theo mẫu NĐ 30 với thông tin đầu văn bản, chỗ trống để thư ký tự điền; không gửi gì ra ngoài. */
     fun blankMinutes(ctx: Context, id: String) {
         val m = MeetingStore.get(id) ?: return
-        Minutes.save(id, Minutes.build(m, org.json.JSONObject(), AppSettings(ctx.applicationContext)))
-        _ai.value = AiState(id, note = "Đã lập biên bản trống theo mẫu. Anh điền vào các chỗ đỏ trên tờ biên bản.")
+        // Câu đã đánh dấu Kết luận / Giao việc khi họp được đưa sẵn vào mục kết luận và bảng phân công
+        val kl = org.json.JSONArray()
+        m.segments.filter { it.mark == MarkKind.KET_LUAN || it.mark == MarkKind.GIAO_VIEC }.forEach {
+            kl.put(org.json.JSONObject().put("noi_dung", it.text.trim().trimEnd('.')).put("thuc_hien", "?").put("phoi_hop", "").put("han", "?").put("ho_so", ""))
+        }
+        val ghiChu = org.json.JSONArray()
+        m.segments.filter { it.mark == MarkKind.GHI_CHU }.forEach { ghiChu.put(org.json.JSONObject().put("van_de", it.text.trim()).put("y_kien", org.json.JSONArray())) }
+        val ai = org.json.JSONObject().put("ket_luan", kl).put("thao_luan", ghiChu)
+        Minutes.save(id, Minutes.build(m, ai, AppSettings(ctx.applicationContext)))
+        _ai.value = AiState(id, note = "Đã lập biên bản theo mẫu" + (if (kl.length() > 0) ", đưa sẵn ${kl.length()} câu đã đánh dấu vào phần kết luận" else "") + ". Anh điền vào các chỗ đỏ trên tờ biên bản.")
     }
 
     /** Đổi nhãn người nói thành tên thật, cả trong lời thoại và biên bản. */
