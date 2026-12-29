@@ -35,15 +35,23 @@ object GeminiAi {
     }
 
     private fun loi(code: Int, body: String): String {
-        val msg = runCatching { JSONObject(body).getJSONObject("error").optString("message") }.getOrDefault("")
-        return when (code) {
-            400 -> if (msg.contains("API key", true)) "Khóa Gemini không đúng. Anh vào Cài đặt kiểm tra lại." else "Gemini báo lỗi yêu cầu: $msg"
-            401, 403 -> "Khóa Gemini không đúng hoặc chưa được phép dùng. Anh vào Cài đặt kiểm tra lại."
-            404 -> "Không có mô hình này. Anh vào Cài đặt, bấm Kiểm tra khóa để chọn mô hình khác."
-            429 -> "Đã hết lượt miễn phí của Gemini trong lúc này. Anh thử lại sau vài phút hoặc sang ngày mai."
-            in 500..599 -> "Máy chủ Gemini đang bận. Anh thử lại sau ít phút."
-            else -> "Gemini báo lỗi $code: $msg"
+        val e = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
+        val msg = e?.optString("message") ?: ""
+        val status = e?.optString("status") ?: ""
+        val reason = runCatching { e!!.getJSONArray("details").let { d -> (0 until d.length()).map { d.getJSONObject(it).optString("reason") }.firstOrNull { it.isNotBlank() } } }.getOrNull() ?: ""
+        val goc = "\n(Google báo: $code ${listOf(status, reason).filter { it.isNotBlank() }.joinToString(" ")} ${msg.take(160)})"
+        val viet = when {
+            reason == "ACCESS_TOKEN_TYPE_UNSUPPORTED" || msg.contains("ACCESS_TOKEN_TYPE_UNSUPPORTED") ->
+                "Google chưa nhận loại khóa này (lỗi đã biết với khóa bắt đầu bằng AQ.). Anh tạo khóa mới trong AI Studio, chọn tạo trong dự án mới, rồi dán lại."
+            reason == "API_KEY_INVALID" || msg.contains("API key not valid", true) -> "Khóa Gemini không đúng. Anh kiểm tra đã dán đủ khóa chưa."
+            code == 400 && msg.contains("location", true) -> "Gemini chưa phục vụ miễn phí ở nơi anh đang dùng."
+            code == 401 || code == 403 -> "Khóa Gemini không đúng hoặc chưa được phép dùng. Anh vào Cài đặt kiểm tra lại."
+            code == 404 -> "Không có mô hình này. Anh vào Cài đặt, bấm Kiểm tra khóa để chọn mô hình khác."
+            code == 429 -> "Đã hết lượt miễn phí của Gemini trong lúc này. Anh thử lại sau vài phút hoặc sang ngày mai."
+            code in 500..599 -> "Máy chủ Gemini đang bận. Anh thử lại sau ít phút."
+            else -> "Gemini báo lỗi."
         }
+        return viet + goc
     }
 
     /** Kiểm tra khóa và trả danh sách mô hình dùng được để soạn văn bản (không tính lượt). */
@@ -55,6 +63,19 @@ object GeminiAi {
             .filter { m -> m.optJSONArray("supportedGenerationMethods")?.let { g -> (0 until g.length()).any { g.optString(it) == "generateContent" } } == true }
             .map { it.optString("name").removePrefix("models/") }
             .filter { it.startsWith("gemini") && !it.contains("image") && !it.contains("tts") && !it.contains("embedding") }
+    }
+
+    /** Chọn mô hình: giữ mô hình anh chọn nếu Google còn phục vụ, nếu không thì lấy bản Flash mới nhất. */
+    fun resolveModel(key: String, wanted: String): String {
+        val list = listModels(key)
+        if (wanted in list) return wanted
+        fun ver(n: String) = Regex("gemini-(\\d+(?:\\.\\d+)?)").find(n)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
+        val bad = listOf("lite", "preview", "exp", "thinking", "live", "audio", "8b", "latest")
+        val flash = list.filter { it.contains("flash") && bad.none { b -> it.contains(b) } }.sortedByDescending { ver(it) }
+        return flash.firstOrNull()
+            ?: list.firstOrNull { it == "gemini-flash-latest" }
+            ?: list.filter { it.contains("flash") }.maxByOrNull { ver(it) }
+            ?: throw IllegalStateException("Khóa này không dùng được mô hình Gemini Flash nào.")
     }
 
     fun compose(key: String, model: String, m: Meeting, dictionary: String, chuTri: String, thuKy: String): Result {
