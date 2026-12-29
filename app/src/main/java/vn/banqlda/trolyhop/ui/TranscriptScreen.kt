@@ -46,7 +46,7 @@ fun TranscriptScreen(id: String, onBack: () -> Unit) {
     val job by Jobs.state.collectAsState()
     if (m == null) { Box(Modifier.fillMaxSize().background(Mau.Nen), contentAlignment = Alignment.Center) { Text("Không thấy cuộc họp") }; return }
 
-    val player = remember(id) { runCatching { MediaPlayer().apply { setDataSource(MeetingStore.audio(m).path); prepare() } }.getOrNull() }
+    val player = remember(id, m.durationSec) { runCatching { MediaPlayer().apply { setDataSource(MeetingStore.audio(m).path); prepare() } }.getOrNull() }
     DisposableEffect(player) { onDispose { player?.release() } }
     var playing by remember { mutableStateOf(false) }
     var pos by remember { mutableFloatStateOf(0f) }
