@@ -40,6 +40,12 @@ object MeetingStore {
 
     fun delete(id: String) { dir(id).deleteRecursively(); reload() }
 
+    /** Các file âm thanh của cuộc họp (bản gốc và bản nén). */
+    fun audioFiles(m: Meeting): List<File> = dir(m.id).listFiles()?.filter { it.name.startsWith("ghi-am") && it.isFile } ?: emptyList()
+
+    /** Chỉ xóa file ghi âm, giữ lời thoại và biên bản. */
+    fun deleteAudio(m: Meeting) { audioFiles(m).forEach { it.delete() }; reload() }
+
     // Từ điển chuyên ngành: một cụm từ mỗi dòng, đưa vào TinyASR để nhận đúng hơn
     fun dictionary(ctx: Context): String = File(ctx.filesDir, "tu-dien.txt").takeIf { it.exists() }?.readText() ?: MAC_DINH
     fun saveDictionary(ctx: Context, text: String) = File(ctx.filesDir, "tu-dien.txt").writeText(text)

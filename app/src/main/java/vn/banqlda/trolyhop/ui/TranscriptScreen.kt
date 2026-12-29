@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +52,8 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
     val job by Jobs.state.collectAsState()
     if (m == null) { Box(Modifier.fillMaxSize().background(Mau.Nen), contentAlignment = Alignment.Center) { Text("Không thấy cuộc họp") }; return }
 
-    val player = remember(id, m.durationSec) { runCatching { MediaPlayer().apply { setDataSource(MeetingStore.audio(m).path); prepare() } }.getOrNull() }
+    val coAmThanh = MeetingStore.audio(m).exists()
+    val player = remember(id, m.durationSec, coAmThanh) { runCatching { MediaPlayer().apply { setDataSource(MeetingStore.audio(m).path); prepare() } }.getOrNull() }
     DisposableEffect(player) { onDispose { player?.release() } }
     var playing by remember { mutableStateOf(false) }
     var pos by remember { mutableFloatStateOf(0f) }
@@ -71,6 +73,7 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
     val dangChep = job.running && job.meetingId == id
     var tab by rememberSaveable(id) { mutableIntStateOf(if (Jobs.ai.value.running && Jobs.ai.value.meetingId == id) 2 else 0) }
     var doiTen by remember { mutableStateOf<String?>(null) }
+    var hoiXoa by remember { mutableStateOf(false) }
     var tenMoi by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().background(Mau.Nen).statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -86,6 +89,7 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
                 val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, m.plainText()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Gửi lời thoại"))
             }) { Icon(Icons.Rounded.Share, "Gửi lời thoại") }
+            IconButton(onClick = { hoiXoa = true }) { Icon(Icons.Rounded.DeleteOutline, "Xóa file ghi âm", tint = Mau.Do) }
         }
 
         // Thẻ chuyển: Lời thoại, Tóm tắt, Biên bản
@@ -192,6 +196,26 @@ fun TranscriptScreen(id: String, onBack: () -> Unit, onSettings: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc, disabledContainerColor = Mau.VangNhat, disabledContentColor = Mau.MucPhu),
             ) { Text("Soạn biên bản", fontFamily = BeVietnam, fontWeight = FontWeight.Bold) }
         }
+    }
+
+    if (hoiXoa) {
+        val mb = MeetingStore.audioFiles(m).sumOf { it.length() } / 1_048_576.0
+        val coFile = mb > 0.0
+        AlertDialog(
+            onDismissRequest = { hoiXoa = false },
+            title = { Text("Xóa bản ghi này?", fontFamily = BeVietnam) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (coFile) "File ghi âm đang chiếm %.1f MB. Xóa rồi thì không nghe lại hay cho Gemini nghe lại được nữa, không khôi phục được.".format(mb) else "Cuộc họp này không còn file ghi âm.", fontFamily = BeVietnam)
+                    if (coFile) Button(onClick = { playing = false; MeetingStore.deleteAudio(m); hoiXoa = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Mau.Do)) { Text("Chỉ xóa file ghi âm, giữ lời thoại và biên bản", fontFamily = BeVietnam) }
+                    OutlinedButton(onClick = { hoiXoa = false; playing = false; onBack(); MeetingStore.delete(id) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text("Xóa cả cuộc họp", fontFamily = BeVietnam, color = Mau.Do)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { hoiXoa = false }) { Text("Thôi", fontFamily = BeVietnam) } },
+        )
     }
 
     doiTen?.let { l ->
