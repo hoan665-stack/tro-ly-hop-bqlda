@@ -49,11 +49,13 @@ object LocalExtract {
         return out
     }
 
-    private fun hoa(s: String) = s.trim().split(Regex("\\s+")).joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    private val CHUC_DANH = setOf("phó", "chủ", "giám", "trưởng", "bí", "thứ", "tổng", "chánh", "kế", "ủy", "uỷ", "đại", "thường", "vụ", "cục", "sở", "phòng", "ban", "người")
+    /** Viết hoa họ tên, bỏ phần chức danh phía sau ("nguyễn văn an phó chủ tịch" thành "Nguyễn Văn An"). */
+    private fun hoa(s: String) = s.trim().split(Regex("\\s+")).takeWhile { it.lowercase() !in CHUC_DANH }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 
     private fun chuTri(t: String): String? {
-        Regex("(?i)(?:đồng chí|ông|bà)\\s+((?:\\p{L}+\\s+){1,3}\\p{L}+)[^.]{0,60}?chủ trì").find(t)?.let { return hoa(it.groupValues[1]) }
-        Regex("(?i)chủ trì(?: cuộc họp| hội nghị)?\\s*(?:là|:)?\\s*(?:đồng chí|ông|bà)\\s+((?:\\p{L}+\\s+){1,3}\\p{L}+)").find(t)?.let { return hoa(it.groupValues[1]) }
+        Regex("(?i)(?:đồng chí|ông|bà)\\s+((?:\\p{L}+\\s+){1,3}\\p{L}+)[^.]{0,60}?chủ trì").find(t)?.let { hoa(it.groupValues[1]).takeIf { n -> n.contains(' ') }?.let { n -> return n } }
+        Regex("(?i)chủ trì(?: cuộc họp| hội nghị)?\\s*(?:là|:)?\\s*(?:đồng chí|ông|bà)\\s+((?:\\p{L}+\\s+){1,3}\\p{L}+)").find(t)?.let { hoa(it.groupValues[1]).takeIf { n -> n.contains(' ') }?.let { n -> return n } }
         return null
     }
 
