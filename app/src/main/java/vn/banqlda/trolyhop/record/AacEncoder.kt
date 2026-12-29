@@ -23,8 +23,10 @@ object AacEncoder {
         val info = MediaCodec.BufferInfo()
         var samples = 0L
         val tmp = File(out.path + ".tmp")
+        var xong = false
         FileOutputStream(tmp).use { os ->
             fun drain(wait: Long): Boolean {
+                if (xong) return true
                 while (true) {
                     val i = codec.dequeueOutputBuffer(info, wait)
                     if (i < 0) return false
@@ -35,22 +37,26 @@ object AacEncoder {
                         os.write(adts(info.size + 7)); os.write(data)
                     }
                     codec.releaseOutputBuffer(i, false)
-                    if (eos) return true
+                    if (eos) { xong = true; return true }
                 }
             }
             fun feed(pcm: ShortArray, n: Int, end: Boolean) {
                 var off = 0
-                do {
+                var eosQueued = false
+                // lặp đến khi đưa hết dữ liệu, và nếu là cuối thì đến khi đã gửi được dấu kết thúc
+                while (off < n || (end && !eosQueued)) {
                     val i = codec.dequeueInputBuffer(10_000)
                     if (i < 0) { drain(0); continue }
                     val buf = codec.getInputBuffer(i)!!; buf.clear()
                     val take = minOf(n - off, buf.remaining() / 2)
                     for (k in 0 until take) buf.putShort(pcm[off + k])
                     off += take
-                    codec.queueInputBuffer(i, 0, take * 2, samples * 1_000_000L / RATE, if (end && off >= n) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                    val last = end && off >= n
+                    codec.queueInputBuffer(i, 0, take * 2, samples * 1_000_000L / RATE, if (last) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                    if (last) eosQueued = true
                     samples += take
                     drain(0)
-                } while (off < n)
+                }
             }
             AudioDecoder.decode(ctx, Uri.fromFile(input)) { f ->
                 val s = ShortArray(f.size) { (f[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
@@ -59,7 +65,8 @@ object AacEncoder {
                 true
             }
             feed(ShortArray(0), 0, true)
-            while (!drain(10_000)) { /* đợi hết dữ liệu */ }
+            val han = System.currentTimeMillis() + 60_000
+            while (!drain(10_000)) { if (System.currentTimeMillis() > han) throw IllegalStateException("Nén file ghi âm quá lâu, anh thử lại") }
         }
         codec.stop(); codec.release()
         tmp.renameTo(out)
