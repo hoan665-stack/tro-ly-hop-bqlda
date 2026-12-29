@@ -10,19 +10,25 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Cài đặt của Ban: thông tin đầu văn bản, người chủ trì, thư ký, khóa Gemini API (mã hóa bằng kho khóa của máy). */
+/** Cài đặt của đơn vị: thông tin đầu văn bản, người chủ trì, thư ký, khóa Gemini API (mã hóa bằng kho khóa của máy). */
 class AppSettings(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("cai-dat", Context.MODE_PRIVATE)
 
     var coQuanChuQuan: String get() = p.getString("cqcq", "") ?: ""; set(v) = p.edit().putString("cqcq", v).apply()
-    var tenBan: String get() = p.getString("ban", "BAN QUẢN LÝ DỰ ÁN ĐẦU TƯ XÂY DỰNG") ?: ""; set(v) = p.edit().putString("ban", v).apply()
-    var kyHieu: String get() = p.getString("kyhieu", "BB-BQLDA") ?: ""; set(v) = p.edit().putString("kyhieu", v).apply()
+    var tenBan: String get() = p.getString("ban", "") ?: ""; set(v) = p.edit().putString("ban", v).apply()
+    var kyHieu: String get() = p.getString("kyhieu", "BB") ?: ""; set(v) = p.edit().putString("kyhieu", v).apply()
     var diaDiem: String get() = p.getString("diadiem", "") ?: ""; set(v) = p.edit().putString("diadiem", v).apply()
     var chuTri: String get() = p.getString("chutri", "") ?: ""; set(v) = p.edit().putString("chutri", v).apply()
-    var chuTriChucVu: String get() = p.getString("chutri_cv", "Trưởng Ban") ?: ""; set(v) = p.edit().putString("chutri_cv", v).apply()
+    var chuTriChucVu: String get() = p.getString("chutri_cv", "") ?: ""; set(v) = p.edit().putString("chutri_cv", v).apply()
     var thuKy: String get() = p.getString("thuky", "") ?: ""; set(v) = p.edit().putString("thuky", v).apply()
     var thuKyChucVu: String get() = p.getString("thuky_cv", "") ?: ""; set(v) = p.edit().putString("thuky_cv", v).apply()
     var noiNhan: String get() = p.getString("noinhan", "Các thành phần dự họp;\nLưu: VT, Hồ sơ.") ?: ""; set(v) = p.edit().putString("noinhan", v).apply()
+
+    /** Các loại họp hiện ở trang chủ, mỗi dòng một loại. */
+    var loaiHop: String get() = p.getString("loaihop", LOAI_HOP_MAC_DINH) ?: LOAI_HOP_MAC_DINH; set(v) = p.edit().putString("loaihop", v).apply()
+    fun loaiHopList() = loaiHop.lines().map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { LOAI_HOP_MAC_DINH.lines() }
+    /** Bật thì không gửi gì cho Gemini: chỉ ghi âm, chép lời trên máy, lập biên bản trống để tự điền. */
+    var khongGuiRaNgoai: Boolean get() = p.getBoolean("khong_gui", false); set(v) = p.edit().putBoolean("khong_gui", v).apply()
 
     var model: String get() = p.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"; set(v) = p.edit().putString("model", v.trim()).apply()
 
@@ -54,3 +60,5 @@ private object SecretBox {
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun d64(s: String) = Base64.decode(s, Base64.NO_WRAP)
 }
+
+const val LOAI_HOP_MAC_DINH = "Họp giao ban\nHọp chuyên đề\nHọp xử lý công việc\nHội nghị\nHọp hội đồng\nHọp khác"

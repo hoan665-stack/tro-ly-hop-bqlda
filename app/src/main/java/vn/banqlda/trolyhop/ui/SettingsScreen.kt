@@ -39,9 +39,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     var dangKt by remember { mutableStateOf(false) }
     val f = remember { mutableStateMapOf(
         "cqcq" to s.coQuanChuQuan, "ban" to s.tenBan, "kyhieu" to s.kyHieu, "diadiem" to s.diaDiem,
-        "chutri" to s.chuTri, "chutri_cv" to s.chuTriChucVu, "thuky" to s.thuKy, "thuky_cv" to s.thuKyChucVu, "noinhan" to s.noiNhan,
+        "chutri" to s.chuTri, "chutri_cv" to s.chuTriChucVu, "thuky" to s.thuKy, "thuky_cv" to s.thuKyChucVu, "noinhan" to s.noiNhan, "loaihop" to s.loaiHop,
     ) }
     var daLuu by remember { mutableStateOf(false) }
+    var khongGui by remember { mutableStateOf(s.khongGuiRaNgoai) }
 
     Column(Modifier.fillMaxSize().background(Mau.Nen).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -49,8 +50,17 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("Cài đặt", style = MaterialTheme.typography.titleMedium)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (khongGui) Mau.VangNhat else androidx.compose.ui.graphics.Color.White).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Không gửi ra ngoài", style = MaterialTheme.typography.titleSmall)
+                    Text("Bật cho cuộc họp có thông tin công vụ hoặc mật. App chỉ ghi âm và chép lời ngay trên máy, không gửi gì cho Gemini. Biên bản lập từ mẫu trống để thư ký tự điền.", style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(checked = khongGui, onCheckedChange = { khongGui = it; s.khongGuiRaNgoai = it })
+            }
             Text("Khóa Gemini API", style = MaterialTheme.typography.titleSmall)
             Text("Lấy khóa miễn phí tại Google AI Studio, mục Get API key, rồi dán vào ô dưới. Khóa được mã hóa và chỉ lưu trên máy này.", style = MaterialTheme.typography.bodySmall)
+            Text("Gói miễn phí cho phép Google dùng nội dung gửi lên và người của Google có thể đọc. Nếu đơn vị cần, có thể bật thanh toán cho khóa trong AI Studio để dùng gói trả phí.", style = MaterialTheme.typography.bodySmall, color = Mau.Do)
             Text("Mở Google AI Studio", color = Mau.Thep, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }.padding(vertical = 6.dp))
             OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(if (coKhoa) "Đã có khóa. Dán khóa mới để thay" else "Dán khóa vào đây", fontFamily = BeVietnam) },
@@ -78,18 +88,19 @@ fun SettingsScreen(onBack: () -> Unit) {
             HorizontalDivider(color = Mau.Vien)
             Text("Thông tin đầu biên bản", style = MaterialTheme.typography.titleSmall)
             listOf(
-                "cqcq" to "Cơ quan chủ quản (vd UBND TỈNH THÁI NGUYÊN)", "ban" to "Tên Ban", "kyhieu" to "Ký hiệu số biên bản (vd BB-BQLDA)",
+                "cqcq" to "Cơ quan chủ quản (vd UBND TỈNH THÁI NGUYÊN)", "ban" to "Tên cơ quan, đơn vị (vd SỞ XÂY DỰNG)", "kyhieu" to "Ký hiệu số biên bản (vd BB-SXD)",
                 "diadiem" to "Địa điểm họp thường lệ", "chutri" to "Chủ trì: họ tên", "chutri_cv" to "Chủ trì: chức vụ",
                 "thuky" to "Thư ký: họ tên", "thuky_cv" to "Thư ký: chức vụ",
             ).forEach { (k, nhan) ->
                 OutlinedTextField(value = f[k] ?: "", onValueChange = { f[k] = it; daLuu = false }, singleLine = true, label = { Text(nhan, fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth())
             }
             OutlinedTextField(value = f["noinhan"] ?: "", onValueChange = { f["noinhan"] = it; daLuu = false }, label = { Text("Nơi nhận (mỗi dòng một nơi)", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(value = f["loaihop"] ?: "", onValueChange = { f["loaihop"] = it; daLuu = false }, label = { Text("Các loại họp ở trang chủ (mỗi dòng một loại)", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             Spacer(Modifier.height(8.dp))
         }
         Button(onClick = {
             s.coQuanChuQuan = f["cqcq"] ?: ""; s.tenBan = f["ban"] ?: ""; s.kyHieu = f["kyhieu"] ?: ""; s.diaDiem = f["diadiem"] ?: ""
-            s.chuTri = f["chutri"] ?: ""; s.chuTriChucVu = f["chutri_cv"] ?: ""; s.thuKy = f["thuky"] ?: ""; s.thuKyChucVu = f["thuky_cv"] ?: ""; s.noiNhan = f["noinhan"] ?: ""
+            s.chuTri = f["chutri"] ?: ""; s.chuTriChucVu = f["chutri_cv"] ?: ""; s.thuKy = f["thuky"] ?: ""; s.thuKyChucVu = f["thuky_cv"] ?: ""; s.noiNhan = f["noinhan"] ?: ""; s.loaiHop = f["loaihop"] ?: ""
             daLuu = true
         }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp), shape = RoundedCornerShape(14.dp)) { Text(if (daLuu) "Đã lưu" else "Lưu thông tin", fontFamily = BeVietnam) }
     }

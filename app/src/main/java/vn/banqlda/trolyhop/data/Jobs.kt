@@ -84,6 +84,7 @@ object Jobs {
         val m = MeetingStore.get(id) ?: return
         val s = AppSettings(ctx)
         val key = s.apiKey
+        if (s.khongGuiRaNgoai) { _ai.value = AiState(id, error = KHONG_GUI); return }
         if (key.isBlank()) { _ai.value = AiState(id, error = "Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước."); return }
         if (m.segments.isEmpty()) { _ai.value = AiState(id, error = "Chưa có lời thoại để soạn."); return }
         _ai.value = AiState(id, running = true)
@@ -116,6 +117,7 @@ object Jobs {
         val app = ctx.applicationContext
         val s = AppSettings(app)
         val key = s.apiKey
+        if (s.khongGuiRaNgoai) { blankMinutes(app, id); return }
         if (key.isBlank()) { _ai.value = AiState(id, error = "Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước."); return }
         if (!MeetingStore.audio(m).exists()) { composeMinutes(ctx, id); return }
         _ai.value = AiState(id, running = true, stage = "Đang nén file ghi âm", progress = 0f)
@@ -143,6 +145,15 @@ object Jobs {
                 up?.let { u -> withContext(Dispatchers.IO) { GeminiAi.deleteFile(key, u.name) } }
             }
         }
+    }
+
+    private const val KHONG_GUI = "Đang bật Không gửi ra ngoài trong Cài đặt, nên app không gửi cho Gemini. Anh bấm Lập biên bản trống để tự điền."
+
+    /** Biên bản theo mẫu NĐ 30 với thông tin đầu văn bản, chỗ trống để thư ký tự điền; không gửi gì ra ngoài. */
+    fun blankMinutes(ctx: Context, id: String) {
+        val m = MeetingStore.get(id) ?: return
+        Minutes.save(id, Minutes.build(m, org.json.JSONObject(), AppSettings(ctx.applicationContext)))
+        _ai.value = AiState(id, note = "Đã lập biên bản trống theo mẫu. Anh điền vào các chỗ đỏ trên tờ biên bản.")
     }
 
     /** Đổi nhãn người nói thành tên thật, cả trong lời thoại và biên bản. */

@@ -184,14 +184,14 @@ object GeminiAi {
     /** Gemini nghe lại toàn bộ file ghi âm: gỡ băng và tách người nói. */
     fun transcribe(key: String, model: String, f: Uploaded, m: Meeting, dictionary: String, durationSec: Float): Transcript {
         val prompt = """
-            Đây là file ghi âm cuộc họp của Ban quản lý dự án đầu tư xây dựng tại Việt Nam.
+            Đây là file ghi âm một cuộc họp tại Việt Nam (cơ quan nhà nước, doanh nghiệp hoặc tổ chức).
             Tên cuộc họp: ${m.title}. Loại họp: ${m.type}. Thời lượng khoảng ${Meeting.fmt(durationSec)}.
             Thuật ngữ, tên riêng có thể xuất hiện: ${dictionary.ifBlank { "không có" }}.
 
             Nhiệm vụ: nghe hết file từ đầu đến cuối và gỡ băng đầy đủ bằng tiếng Việt có dấu.
             1. Tách người phát biểu theo giọng nói. Gán nhãn "Người nói 1", "Người nói 2"... theo thứ tự lần đầu lên tiếng. Cùng một giọng thì luôn cùng một nhãn.
             2. Mỗi lượt phát biểu là một mục: nhãn người nói, thời điểm bắt đầu dạng mm:ss (hoặc h:mm:ss nếu quá 1 giờ), lời nói.
-            3. Ghi đúng lời đã nói, chỉ bỏ tiếng ậm ừ và lặp từ vô nghĩa. Giữ nguyên con số, lý trình, mác bê tông, tên đơn vị. Đoạn nghe không rõ ghi [không nghe rõ]. Không thêm nội dung không có trong file.
+            3. Ghi đúng lời đã nói, chỉ bỏ tiếng ậm ừ và lặp từ vô nghĩa. Giữ nguyên con số, ngày tháng, số hiệu văn bản, tên người, tên đơn vị. Đoạn nghe không rõ ghi [không nghe rõ]. Không thêm nội dung không có trong file.
             4. Ở nguoi_noi: với mỗi nhãn, nếu trong cuộc họp có người gọi tên hoặc tự giới thiệu thì ghi tên và chức vụ vào ten_goi_y; không chắc thì để rỗng.
         """.trimIndent()
         val gen = JSONObject()
@@ -229,15 +229,15 @@ object GeminiAi {
     }
 
     private val SYSTEM = """
-        Bạn là thư ký của Ban quản lý dự án đầu tư xây dựng tại Việt Nam. Từ lời thoại cuộc họp, soạn nội dung tóm tắt và biên bản họp theo Nghị định 30/2020/NĐ-CP (Mẫu 1.9 Biên bản). Trả về đúng một đối tượng JSON theo lược đồ.
+        Bạn là thư ký cuộc họp của một cơ quan, đơn vị tại Việt Nam (cơ quan nhà nước, đơn vị sự nghiệp, doanh nghiệp hoặc tổ chức). Từ lời thoại cuộc họp, soạn nội dung tóm tắt và biên bản họp theo Nghị định 30/2020/NĐ-CP (Mẫu 1.9 Biên bản). Trả về đúng một đối tượng JSON theo lược đồ.
         Quy tắc:
         1. Xếp nội dung theo diễn biến: báo cáo của các đơn vị, ý kiến thảo luận theo từng vấn đề, kết luận của chủ trì. Bỏ chuyện ngoài lề.
         2. Ý kiến từng đơn vị: tóm tắt, giữ ý chính và con số, không chép nguyên văn, văn phong hành chính, câu đầy đủ.
-        3. Kết luận là điều chủ trì chốt, không phải ý kiến của một người. Mỗi kết luận đủ 4 yếu tố: nội dung, một đơn vị đầu mối thực hiện (đơn vị khác ghi vào phối hợp), thời hạn dạng YYYY-MM-DD tính từ ngày họp, hồ sơ liên quan. Thiếu yếu tố nào thì ghi "?". Việc chưa quyết được thì chuyển thành việc có hạn.
+        3. Kết luận là điều chủ trì chốt, không phải ý kiến của một người. Mỗi kết luận đủ 4 yếu tố: nội dung, một đơn vị đầu mối thực hiện (đơn vị khác ghi vào phối hợp), thời hạn dạng YYYY-MM-DD tính từ ngày họp, văn bản hoặc hồ sơ liên quan. Thiếu yếu tố nào thì ghi "?". Việc chưa quyết được thì chuyển thành việc có hạn.
         4. Kết luận cuối của chủ trì (thường ở cuối họp) thắng các kết luận tạm trước đó.
-        5. Không bịa tên người, chức vụ, số liệu. Lời thoại không tách người nói: gán người phát biểu theo câu tự giới thiệu, lời mời của chủ trì, xưng hô, nội dung chuyên môn; không chắc thì ghi "?".
-        6. Ghi vào canh_bao: ý kiến mâu thuẫn chưa chốt; con số, lý trình, mác bê tông nghe không chắc; cam kết có rủi ro chi phí hoặc pháp lý (phát sinh chưa có chủ trương, thay đổi thiết kế chưa duyệt); kết luận thiếu yếu tố.
-        7. Chuẩn hóa viết tắt ngành: Ban QLDA, TVGS (tư vấn giám sát), TVTK (tư vấn thiết kế), GPMB, Km2+300, m³, B20/Mác 300.
+        5. Không bịa tên người, chức vụ, số liệu. Lời thoại không tách người nói: gán người phát biểu theo câu tự giới thiệu, lời mời của chủ trì, xưng hô, nội dung phát biểu; không chắc thì ghi "?".
+        6. Ghi vào canh_bao: ý kiến mâu thuẫn chưa chốt; con số, ngày tháng, tên riêng, số hiệu văn bản nghe không chắc; cam kết có rủi ro về kinh phí hoặc pháp lý (chưa có chủ trương, chưa đúng thẩm quyền, chưa có văn bản cho phép); kết luận thiếu yếu tố.
+        7. Dùng cách viết tắt và tên gọi chuẩn trong văn bản hành chính (UBND, HĐND, Sở, Phòng, Nghị định, Thông tư, Quyết định) và đúng thuật ngữ trong danh sách của đơn vị. Văn phong hành chính, khách quan, theo NĐ 30/2020.
         8. tom_tat: 4 đến 8 câu cho lãnh đạo đọc nhanh: cuộc họp bàn gì, chốt gì, việc gấp nhất.
         8b. tom_tat_nguoi: mỗi người phát biểu một mục, 1 đến 3 câu tóm ý chính người đó nêu. Dùng đúng tên hoặc nhãn như trong lời thoại.
         9. Viết tiếng Việt có dấu, đúng chính tả. Trường không có thông tin thì để chuỗi rỗng hoặc mảng rỗng.

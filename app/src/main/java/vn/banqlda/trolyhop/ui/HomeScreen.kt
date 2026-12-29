@@ -41,7 +41,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-val LoaiHop = listOf("Giao ban hiện trường", "Giao ban Ban", "Xử lý vướng mắc", "GPMB")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,7 +49,8 @@ fun HomeScreen(onRecord: () -> Unit, onOpen: (String) -> Unit, onDictionary: () 
     val meetings by MeetingStore.all.collectAsState()
     val engine by AsrEngine.state.collectAsState()
     val live by RecordingService.live.collectAsState()
-    var loai by rememberSaveable { mutableStateOf(LoaiHop[0]) }
+    val loaiHop = remember { vn.banqlda.trolyhop.data.AppSettings(ctx).loaiHopList() }
+    var loai by rememberSaveable { mutableStateOf(loaiHop[0]) }
     var thongBao by remember { mutableStateOf<String?>(null) }
     val ngay = remember { SimpleDateFormat("dd/MM", Locale("vi")).format(Date()) }
 
@@ -126,7 +126,7 @@ fun HomeScreen(onRecord: () -> Unit, onOpen: (String) -> Unit, onDictionary: () 
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LoaiHop.forEach { l ->
+                loaiHop.forEach { l ->
                     val chon = l == loai
                     Box(
                         Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))

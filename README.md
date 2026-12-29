@@ -1,4 +1,6 @@
-# Trợ lý họp Ban QLDA (Android)
+# Trợ lý họp (Android)
+
+App ghi âm, chép lời tiếng Việt và lập biên bản họp theo thể thức NĐ 30/2020, dùng cho mọi cuộc họp: cơ quan nhà nước, đơn vị sự nghiệp, doanh nghiệp, tổ chức.
 
 App ghi âm cuộc họp, chép lời tiếng Việt ngay trên máy (TinyASR), tiến tới soạn biên bản theo NĐ 30/2020/NĐ-CP.
 

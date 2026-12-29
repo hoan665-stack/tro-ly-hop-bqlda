@@ -62,7 +62,7 @@ private object DoChoThieu : VisualTransformation {
 fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val ai by Jobs.ai.collectAsState()
-    var mins by remember(m.id, ai.running, m.speakers) { mutableStateOf(Minutes.load(m.id)) }
+    var mins by remember(m.id, ai, m.speakers) { mutableStateOf(Minutes.load(m.id)) }
     var thongBao by remember { mutableStateOf<String?>(null) }
     val dangSoan = ai.running && ai.meetingId == m.id
 
@@ -118,7 +118,11 @@ fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
 
         // Thanh lệnh
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (cur == null) Button(onClick = { Jobs.geminiFromAudio(ctx, m.id) }, enabled = !ai.running, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
+            val khongGui = remember(ai) { vn.banqlda.trolyhop.data.AppSettings(ctx).khongGuiRaNgoai }
+            if (cur == null && khongGui) Button(onClick = { Jobs.blankMinutes(ctx, m.id) }, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc)) {
+                Text("Lập biên bản trống để tự điền", fontFamily = BeVietnam, fontWeight = FontWeight.Bold)
+            } else if (cur == null) Button(onClick = { Jobs.geminiFromAudio(ctx, m.id) }, enabled = !ai.running, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Mau.Vang, contentColor = Mau.Muc)) {
                 Text("Gemini nghe lại và soạn biên bản", fontFamily = BeVietnam, fontWeight = FontWeight.Bold)
             } else {
@@ -132,6 +136,7 @@ fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
                         DropdownMenuItem(text = { Text("Tải file ghi âm", fontFamily = BeVietnam) }, onClick = { menu = false; thongBao = "Đang chuẩn bị file ghi âm"; vn.banqlda.trolyhop.App.scope.launch(kotlinx.coroutines.Dispatchers.IO) { thongBao = taiGhiAm(ctx, m) } })
                         DropdownMenuItem(text = { Text("Gemini nghe lại và soạn lại", fontFamily = BeVietnam) }, onClick = { menu = false; Jobs.geminiFromAudio(ctx, m.id) })
                         DropdownMenuItem(text = { Text("Soạn lại từ lời thoại đã sửa", fontFamily = BeVietnam) }, onClick = { menu = false; Jobs.composeMinutes(ctx, m.id) })
+                        DropdownMenuItem(text = { Text("Lập lại biên bản trống", fontFamily = BeVietnam) }, onClick = { menu = false; Jobs.blankMinutes(ctx, m.id); mins = Minutes.load(m.id) })
                     }
                 }
             }

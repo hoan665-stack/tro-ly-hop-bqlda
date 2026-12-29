@@ -51,5 +51,5 @@ object MeetingStore {
     fun saveDictionary(ctx: Context, text: String) = File(ctx.filesDir, "tu-dien.txt").writeText(text)
     fun dictionaryForAsr(ctx: Context): String = dictionary(ctx).lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
 
-    private const val MAC_DINH = "Ban quản lý dự án\nGPMB\ngiải phóng mặt bằng\ntư vấn giám sát\nnhà thầu thi công\nkhớp sắt\ncốt thép\nđổ bê tông\nnghiệm thu\ncống hộp\nsan nền\nkhối lượng\nbiện pháp thi công\nhồ sơ hoàn công\ngiải ngân"
+    private const val MAC_DINH = "Ủy ban nhân dân\nHội đồng nhân dân\nnghị quyết\nquyết định\ntờ trình\ncông văn\nkế hoạch\nbáo cáo\nđề án\nngân sách\ngiải ngân\nthủ tục hành chính\ncải cách hành chính\nchuyển đổi số"
 }
