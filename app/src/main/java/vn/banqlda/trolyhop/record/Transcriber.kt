@@ -32,7 +32,7 @@ object Transcriber {
                         for (i in 0 until a.length()) {
                             val o = a.getJSONObject(i)
                             val text = o.optString("text").trim()
-                            if (text.isNotEmpty()) segs += Segment(o.optDouble("start").toFloat(), o.optDouble("end").toFloat(), text)
+                            if (text.isNotEmpty()) segs += Segment(o.optDouble("start").toFloat(), o.optDouble("end").toFloat(), vn.banqlda.trolyhop.data.LocTu.sach(text))
                         }
                     }
                 }

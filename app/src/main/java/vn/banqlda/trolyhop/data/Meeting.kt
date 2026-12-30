@@ -44,7 +44,7 @@ data class Meeting(
             id = o.getString("id"), title = o.optString("title"), type = o.optString("type"),
             createdAt = o.optLong("createdAt"), durationSec = o.optDouble("durationSec").toFloat(),
             audioFile = o.optString("audioFile"), note = o.optString("note"),
-            segments = o.optJSONArray("segments")?.let { a -> (0 until a.length()).map { val s = a.getJSONObject(it); Segment(s.optDouble("start").toFloat(), s.optDouble("end").toFloat(), s.optString("text"), s.optString("mark").takeIf { m -> m.isNotEmpty() }?.let { m -> runCatching { MarkKind.valueOf(m) }.getOrNull() }, s.optString("speaker")) } } ?: emptyList(),
+            segments = o.optJSONArray("segments")?.let { a -> (0 until a.length()).map { val s = a.getJSONObject(it); Segment(s.optDouble("start").toFloat(), s.optDouble("end").toFloat(), LocTu.sach(s.optString("text")), s.optString("mark").takeIf { m -> m.isNotEmpty() }?.let { m -> runCatching { MarkKind.valueOf(m) }.getOrNull() }, s.optString("speaker")) } } ?: emptyList(),
             speakers = o.optJSONObject("speakers")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap(),
             diarized = o.optBoolean("diarized"),
             markers = o.optJSONArray("markers")?.let { a -> (0 until a.length()).mapNotNull { val m = a.getJSONObject(it); runCatching { Marker(m.optDouble("at").toFloat(), MarkKind.valueOf(m.optString("kind"))) }.getOrNull() } } ?: emptyList(),

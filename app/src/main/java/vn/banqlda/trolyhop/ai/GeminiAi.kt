@@ -243,7 +243,7 @@ object GeminiAi {
             Nhiệm vụ: nghe hết file từ đầu đến cuối và gỡ băng đầy đủ bằng tiếng Việt có dấu.
             1. Tách người phát biểu theo giọng nói. Gán nhãn "Người nói 1", "Người nói 2"... theo thứ tự lần đầu lên tiếng. Cùng một giọng thì luôn cùng một nhãn.
             2. Mỗi lượt phát biểu là một mục: nhãn người nói, thời điểm bắt đầu dạng mm:ss (hoặc h:mm:ss nếu quá 1 giờ), lời nói.
-            3. Ghi đúng lời đã nói, chỉ bỏ tiếng ậm ừ và lặp từ vô nghĩa. Giữ nguyên con số, ngày tháng, số hiệu văn bản, tên người, tên đơn vị. Đoạn nghe không rõ ghi [không nghe rõ]. Không thêm nội dung không có trong file.
+            3. Ghi đúng ý lời đã nói, câu văn rõ ràng, đúng chính tả tiếng Việt. Từ nào nghe chưa rõ thì chọn từ đúng theo ngữ cảnh cuộc họp, thuật ngữ hành chính, chuyên ngành và danh sách thuật ngữ ở trên; không ghi từ vô nghĩa. Bỏ tiếng ậm ừ, từ đệm, lặp từ, nói lắp. Bỏ hẳn từ tục tĩu, chửi thề, lời lẽ thô tục hoặc phản cảm (không ghi lại, không thay bằng ký hiệu), giữ phần còn lại của câu. Giữ nguyên con số, ngày tháng, số hiệu văn bản, tên người, tên đơn vị. Đoạn nghe không rõ ghi [không nghe rõ]. Không thêm nội dung không có trong file.
             4. Đầu cuộc họp thường có phần giới thiệu thành phần tham dự và người chủ trì. Dùng phần giới thiệu đó, lời mời phát biểu ("xin mời anh/chị ... phát biểu") và lời tự giới thiệu để gắn tên cho từng nhãn: ở nguoi_noi ghi ten_goi_y dạng "Họ tên, chức vụ, đơn vị" (bỏ phần không biết). Người chủ trì thường là người khai mạc, điều hành, mời phát biểu và kết luận cuối buổi: ghi vai_tro là "chủ trì". Thư ký ghi "thư ký". Người khác để vai_tro rỗng. Không chắc tên thì để ten_goi_y rỗng.
         """.trimIndent()
         val gen = JSONObject()
@@ -267,7 +267,7 @@ object GeminiAi {
         val segs = raw.mapIndexed { i, o ->
             val st = starts[i]
             val en = (starts.drop(i + 1).firstOrNull { it > st } ?: durationSec).coerceAtLeast(st + 1f)
-            vn.banqlda.trolyhop.data.Segment(st, en, o.optString("noi_dung").trim(), speaker = o.optString("nguoi").trim().ifBlank { "Người nói ?" })
+            vn.banqlda.trolyhop.data.Segment(st, en, vn.banqlda.trolyhop.data.LocTu.sach(o.optString("noi_dung").trim()), speaker = o.optString("nguoi").trim().ifBlank { "Người nói ?" })
         }
         if (segs.isEmpty()) throw IllegalStateException("Gemini không nghe được lời nói nào trong file")
         val names = r.json.optJSONArray("nguoi_noi")?.let { n -> (0 until n.length()).map { n.getJSONObject(it) }
@@ -288,7 +288,7 @@ object GeminiAi {
         0c. tong_so_nguoi: tổng số người dự họp nếu cuộc họp nêu, không nêu thì để trống. vang_mat: người, đơn vị được mời mà vắng, kèm lý do nếu có nêu. bieu_quyet: chỉ điền khi cuộc họp có biểu quyết, đếm phiếu (ghi số); không có thì để trống các trường.
         0b. Kết luận: lấy từ phần phát biểu kết luận của người chủ trì (thường ở cuối, mở đầu bằng "tôi kết luận", "thống nhất", "giao", "đề nghị"). Ghi lại đủ từng nội dung chủ trì chốt hoặc giao, mỗi việc một kết luận, với đơn vị thực hiện, phối hợp và thời hạn đúng như chủ trì nói. Chỉ ghi "?" ở yếu tố chủ trì không nói tới.
         1. Xếp nội dung theo diễn biến: báo cáo của các đơn vị, ý kiến thảo luận theo từng vấn đề, kết luận của chủ trì. Bỏ chuyện ngoài lề.
-        2. Ý kiến từng đơn vị: tóm tắt, giữ ý chính và con số, không chép nguyên văn, văn phong hành chính, câu đầy đủ.
+        2. Ý kiến từng đơn vị: tóm tắt, giữ ý chính và con số, không chép nguyên văn, văn phong hành chính, câu đầy đủ. Không đưa từ tục tĩu, chửi thề, lời lẽ phản cảm hay chuyện cá nhân vào tóm tắt và biên bản.
         3. Kết luận là điều chủ trì chốt, không phải ý kiến của một người. Mỗi kết luận đủ 4 yếu tố: nội dung, một đơn vị đầu mối thực hiện (đơn vị khác ghi vào phối hợp), thời hạn dạng YYYY-MM-DD tính từ ngày họp, văn bản hoặc hồ sơ liên quan. Thiếu yếu tố nào thì ghi "?". Việc chưa quyết được thì chuyển thành việc có hạn.
         4. Kết luận cuối của chủ trì (thường ở cuối họp) thắng các kết luận tạm trước đó.
         5. Không bịa tên người, chức vụ, số liệu. Lời thoại không tách người nói: gán người phát biểu theo câu tự giới thiệu, lời mời của chủ trì, xưng hô, nội dung phát biểu; không chắc thì ghi "?".

@@ -2,7 +2,7 @@
 const V = '__V__';
 const CACHE = 'tro-ly-hop-' + V;
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css?v=' + V, 'js/app.js?v=' + V, 'js/app.js', 'js/db.js', 'js/settings.js', 'js/recorder.js',
-  'js/gemini.js', 'js/minutes.js', 'js/docx.js', 'js/extract.js', 'js/lame.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+  'js/gemini.js', 'js/loctu.js', 'js/minutes.js', 'js/docx.js', 'js/extract.js', 'js/lame.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'fonts/bevietnampro_regular.ttf', 'fonts/bevietnampro_semibold.ttf', 'fonts/bevietnampro_bold.ttf',
   'fonts/tinos_regular.ttf', 'fonts/tinos_bold.ttf', 'fonts/tinos_italic.ttf', 'fonts/tinos_bolditalic.ttf'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

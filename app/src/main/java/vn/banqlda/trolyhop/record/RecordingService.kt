@@ -186,10 +186,10 @@ class RecordingService : Service() {
             var segs = s.segments; var partial = s.partial
             for (e in events) when (e) {
                 is AsrEvent.Commit -> if (e.words.isNotEmpty()) {
-                    segs = segs + Segment(e.words.first().start, e.words.last().end, e.words.joinToString(" ") { it.text }.replace(" \n", "\n").trim())
+                    segs = segs + Segment(e.words.first().start, e.words.last().end, vn.banqlda.trolyhop.data.LocTu.sach(e.words.joinToString(" ") { it.text }.replace(" \n", "\n").trim()))
                     partial = ""
                 }
-                is AsrEvent.Partial -> partial = e.text
+                is AsrEvent.Partial -> partial = vn.banqlda.trolyhop.data.LocTu.sach(e.text)
             }
             s.copy(segments = segs, partial = partial)
         }

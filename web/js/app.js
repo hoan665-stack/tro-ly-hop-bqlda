@@ -1,4 +1,5 @@
 // Trợ lý họp, bản web: chạy trên iPhone, iPad, máy tính bảng, laptop. Dữ liệu lưu ngay trong trình duyệt của máy.
+import { sach } from './loctu.js';
 import { db, persist } from './db.js';
 import * as S from './settings.js';
 import { Recorder, toMp3 } from './recorder.js';
@@ -98,8 +99,8 @@ async function startRecording(title, type) {
   live = { id, title, type, createdAt: Date.now(), seconds: 0, levels: [], segments: [], partial: '', markers: [], paused: false, speechMsg: null };
   rec = new Recorder(id, {
     onLevel: (l, sec) => { live.seconds = sec; live.levels.push(l); if (live.levels.length > 64) live.levels.shift(); drawRec(); },
-    onSeg: seg => { live.segments.push(seg); live.partial = ''; drawTranscript(); },
-    onPartial: t => { live.partial = t; drawTranscript(); },
+    onSeg: seg => { seg.text = sach(seg.text); live.segments.push(seg); live.partial = ''; drawTranscript(); },
+    onPartial: t => { live.partial = sach(t); drawTranscript(); },
     onSpeechError: m => { live.speechMsg = m; drawTranscript(); },
     onSaved: sec => db.putMeeting(liveMeeting('recording')),
   });
@@ -154,7 +155,7 @@ function drawTranscript() {
   const el = $('#live'); if (!el) return;
   const segs = live.segments.slice(-30);
   el.innerHTML = (live.speechMsg ? `<div class="warn">${esc(live.speechMsg)}</div>` : '') +
-    segs.map(x => `<p><span class="ts">${fmt(x.start)}</span>${esc(x.text)}</p>`).join('') + (live.partial ? `<p class="partial">${esc(live.partial)}</p>` : '') +
+    segs.map(x => `<p><span class="ts">${fmt(x.start)}</span>${esc(sach(x.text))}</p>`).join('') + (live.partial ? `<p class="partial">${esc(live.partial)}</p>` : '') +
     (!segs.length && !live.partial && !live.speechMsg ? '<p class="partial">Chữ sẽ hiện ở đây khi mọi người nói.</p>' : '');
   el.scrollTop = el.scrollHeight;
 }
@@ -206,7 +207,7 @@ async function viewMeeting(id, tab) {
   if (tab === 0) return tabTranscript(body, m, labels, audio, mins);
   return tabMinutes(body, m, mins, tab, s, audio);
 }
-function transcriptText(m) { return m.title + '\n\n' + (m.segments || []).map(x => `[${fmt(x.start)}] ` + (x.speaker ? speakerName(m, x.speaker) + ': ' : '') + (x.mark ? `(${MARK[x.mark]}) ` : '') + x.text).join('\n'); }
+function transcriptText(m) { return m.title + '\n\n' + (m.segments || []).map(x => `[${fmt(x.start)}] ` + (x.speaker ? speakerName(m, x.speaker) + ': ' : '') + (x.mark ? `(${MARK[x.mark]}) ` : '') + sach(x.text)).join('\n'); }
 
 function tabTranscript(body, m, labels, audio, mins) {
   const url = audio ? URL.createObjectURL(audio) : null;
@@ -216,7 +217,7 @@ function tabTranscript(body, m, labels, audio, mins) {
     <div class="segs">${(m.segments || []).length ? m.segments.map((x, i) => `
       <div class="seg" data-i="${i}"><span class="ts">${fmt(x.start)}</span><div class="s-main">
         ${x.speaker ? `<b style="color:${COLORS[labels.indexOf(x.speaker) % COLORS.length]}">${esc(speakerName(m, x.speaker))}</b>` : ''}
-        ${x.mark ? `<span class="badge">${MARK[x.mark]}</span>` : ''}<div class="s-text">${esc(x.text)}</div></div></div>`).join('') :
+        ${x.mark ? `<span class="badge">${MARK[x.mark]}</span>` : ''}<div class="s-text">${esc(sach(x.text))}</div></div></div>`).join('') :
       `<div class="empty">Chưa có lời thoại. ${audio ? 'Bấm Soạn biên bản để Gemini nghe lại file và gỡ băng.' : ''}</div>`}</div>
     <div class="bottom"><button class="btn primary wide" id="soan" ${job.running ? 'disabled' : ''}>Soạn biên bản</button></div>`;
   const aud = $('#aud');
@@ -226,7 +227,7 @@ function tabTranscript(body, m, labels, audio, mins) {
     const i = +el.dataset.i, x = m.segments[i];
     if (aud) { aud.currentTime = x.start; aud.play().catch(() => { }); }
     el.classList.add('editing');
-    el.querySelector('.s-main').innerHTML = `<textarea class="ta">${esc(x.text)}</textarea><div class="row"><button class="btn sm" data-mk>${x.mark ? MARK[x.mark] : 'Thêm dấu'}</button><span class="sp1"></span><button class="btn sm ghost" data-no>Thôi</button><button class="btn sm primary" data-ok>Lưu</button></div>`;
+    el.querySelector('.s-main').innerHTML = `<textarea class="ta">${esc(sach(x.text))}</textarea><div class="row"><button class="btn sm" data-mk>${x.mark ? MARK[x.mark] : 'Thêm dấu'}</button><span class="sp1"></span><button class="btn sm ghost" data-no>Thôi</button><button class="btn sm primary" data-ok>Lưu</button></div>`;
     const ta = el.querySelector('.ta'); ta.focus(); ta.style.height = ta.scrollHeight + 'px';
     let mark = x.mark || null;
     el.querySelector('[data-mk]').onclick = ev => { ev.stopPropagation(); const order = [null, 'KET_LUAN', 'GIAO_VIEC', 'GHI_CHU']; mark = order[(order.indexOf(mark) + 1) % 4]; ev.target.textContent = mark ? MARK[mark] : 'Thêm dấu'; };
