@@ -67,6 +67,8 @@ object GeminiAi {
 
     /** Google báo mô hình không còn dùng được (đã ngừng, hoặc không mở cho người dùng mới). */
     class ModelUnavailable(msg: String) : IllegalStateException(msg)
+    /** Google báo máy chủ hoặc mô hình đang quá tải (500, 503, 504): đợi rồi thử lại, hoặc đổi mô hình. */
+    class ModelBusy(msg: String) : IllegalStateException(msg)
 
     /** Danh sách mô hình nên thử, theo thứ tự: mô hình anh chọn (nếu có), Flash mới nhất, rồi Flash Lite. */
     fun candidates(key: String, wanted: String): List<String> {
@@ -89,7 +91,11 @@ object GeminiAi {
     fun <T> withModel(key: String, wanted: String, onModel: (String) -> Unit, block: (String) -> T): T {
         var last: Throwable? = null
         for (m in candidates(key, wanted).take(6)) {
-            try { return block(m).also { onModel(m) } } catch (e: ModelUnavailable) { last = e }
+            for (lan in 0..2) {
+                try { return block(m).also { onModel(m) } }
+                catch (e: ModelUnavailable) { last = e; break }
+                catch (e: ModelBusy) { last = e; if (lan < 2) Thread.sleep(if (lan == 0) 5_000 else 15_000) }
+            }
         }
         throw last ?: IllegalStateException("Chưa tìm được mô hình Gemini dùng được.")
     }
@@ -147,6 +153,7 @@ object GeminiAi {
     private fun generate(key: String, model: String, req: JSONObject, readTimeout: Int = 300_000): Result {
         val (code, body) = http("POST", "$BASE/models/$model:generateContent", key, req.toString(), readTimeout)
         if (code == 404 || (code in 400..403 && body.contains("no longer available", true))) throw ModelUnavailable(loi(code, body))
+        if (code == 500 || code == 503 || code == 504) throw ModelBusy(loi(code, body))
         if (code !in 200..299) throw IllegalStateException(loi(code, body))
         val r = JSONObject(body)
         val cand = r.optJSONArray("candidates")?.optJSONObject(0)

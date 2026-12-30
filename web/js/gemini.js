@@ -36,6 +36,7 @@ export async function listModels(key) {
     .filter(n => n.startsWith('gemini') && !/image|tts|embedding/.test(n));
 }
 class ModelUnavailable extends Error { }
+class ModelBusy extends Error { }
 /** Danh sách mô hình nên thử: mô hình anh chọn (nếu có), Flash mới nhất, rồi Flash Lite. */
 export async function candidates(key, wanted) {
   const list = await listModels(key);
@@ -56,7 +57,14 @@ export async function candidates(key, wanted) {
 export async function withModel(key, wanted, onModel, fn) {
   let last;
   for (const m of (await candidates(key, wanted)).slice(0, 6)) {
-    try { const r = await fn(m); await onModel?.(m); return r; } catch (e) { if (e instanceof ModelUnavailable) last = e; else throw e; }
+    for (let lan = 0; lan < 3; lan++) {
+      try { const r = await fn(m); await onModel?.(m); return r; }
+      catch (e) {
+        if (e instanceof ModelUnavailable) { last = e; break; }
+        if (e instanceof ModelBusy) { last = e; if (lan < 2) await new Promise(r => setTimeout(r, lan ? 15000 : 5000)); continue; }
+        throw e;
+      }
+    }
   }
   throw last || new Error('Chưa tìm được mô hình Gemini dùng được.');
 }
@@ -76,7 +84,11 @@ const thinking = (model, budget) => model.startsWith('gemini-2.5') ? { thinkingB
 async function generate(key, model, req) {
   let r;
   try { r = await http('POST', `${BASE}/models/${model}:generateContent`, key, req); }
-  catch (e) { if (e.code === 404 || /no longer available/i.test(e.message)) { const x = new ModelUnavailable(e.message); throw x; } throw e; }
+  catch (e) {
+    if (e.code === 404 || /no longer available/i.test(e.message)) throw new ModelUnavailable(e.message);
+    if ([500, 503, 504].includes(e.code)) throw new ModelBusy(e.message);
+    throw e;
+  }
   const cand = (r.candidates || [])[0];
   if (!cand) throw new Error('Gemini không trả kết quả' + (r.promptFeedback?.blockReason ? ` (${r.promptFeedback.blockReason})` : ''));
   const f = cand.finishReason;
