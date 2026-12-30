@@ -25,7 +25,7 @@ async function http(method, url, key, body) {
   try { r = await fetch(url, { method, headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { throw new Error('Không kết nối được Gemini. Anh kiểm tra mạng rồi thử lại.'); }
   const t = await r.text();
-  if (!r.ok) throw loi(r.status, t);
+  if (!r.ok) { const e = loi(r.status, t); e.code = r.status; throw e; }
   return t ? JSON.parse(t) : {};
 }
 
@@ -34,6 +34,31 @@ export async function listModels(key) {
   return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
     .map(m => m.name.replace(/^models\//, ''))
     .filter(n => n.startsWith('gemini') && !/image|tts|embedding/.test(n));
+}
+class ModelUnavailable extends Error { }
+/** Danh sách mô hình nên thử: mô hình anh chọn (nếu có), Flash mới nhất, rồi Flash Lite. */
+export async function candidates(key, wanted) {
+  const list = await listModels(key);
+  const ver = n => parseFloat((/gemini-(\d+(?:\.\d+)?)/.exec(n) || [])[1] || 0);
+  const bad = ['preview', 'exp', 'thinking', 'live', 'audio', '8b', 'latest'];
+  const ok = n => !bad.some(b => n.includes(b));
+  const by = (a, b) => ver(b) - ver(a);
+  const out = new Set();
+  if (wanted && list.includes(wanted)) out.add(wanted);
+  list.filter(n => n.includes('flash') && !n.includes('lite') && ok(n)).sort(by).forEach(n => out.add(n));
+  list.filter(n => n.includes('flash-lite') && ok(n)).sort(by).forEach(n => out.add(n));
+  if (list.includes('gemini-flash-latest')) out.add('gemini-flash-latest');
+  list.filter(n => n.includes('flash')).sort(by).forEach(n => out.add(n));
+  if (!out.size) throw new Error('Khóa này không dùng được mô hình Gemini Flash nào.');
+  return [...out];
+}
+/** Chạy với mô hình tốt nhất; mô hình nào Google từ chối thì tự chuyển sang mô hình kế tiếp. */
+export async function withModel(key, wanted, onModel, fn) {
+  let last;
+  for (const m of (await candidates(key, wanted)).slice(0, 6)) {
+    try { const r = await fn(m); await onModel?.(m); return r; } catch (e) { if (e instanceof ModelUnavailable) last = e; else throw e; }
+  }
+  throw last || new Error('Chưa tìm được mô hình Gemini dùng được.');
 }
 /** Giữ mô hình anh chọn nếu Google còn phục vụ, nếu không thì lấy bản Flash mới nhất. */
 export async function resolveModel(key, wanted) {
@@ -49,7 +74,9 @@ export async function resolveModel(key, wanted) {
 const thinking = (model, budget) => model.startsWith('gemini-2.5') ? { thinkingBudget: budget } : null;
 
 async function generate(key, model, req) {
-  const r = await http('POST', `${BASE}/models/${model}:generateContent`, key, req);
+  let r;
+  try { r = await http('POST', `${BASE}/models/${model}:generateContent`, key, req); }
+  catch (e) { if (e.code === 404 || /no longer available/i.test(e.message)) { const x = new ModelUnavailable(e.message); throw x; } throw e; }
   const cand = (r.candidates || [])[0];
   if (!cand) throw new Error('Gemini không trả kết quả' + (r.promptFeedback?.blockReason ? ` (${r.promptFeedback.blockReason})` : ''));
   const f = cand.finishReason;

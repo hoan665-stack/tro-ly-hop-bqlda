@@ -334,19 +334,19 @@ async function geminiFromAudio(id) {
   try {
     let mime = (audio.type || '').split(';')[0];
     if (!GEMINI_MIME.includes(mime)) { setJob({ stage: 'Đang chuyển file sang MP3' }); audio = await toMp3(audio, p => setJob({ progress: p })); mime = 'audio/mpeg'; }
-    setJob({ stage: 'Đang tìm mô hình Gemini', progress: -1 });
-    const model = await G.resolveModel(key, s.model); if (model !== s.model) await S.save({ model });
     setJob({ stage: `Đang gửi file ghi âm lên Gemini (${Math.ceil(audio.size / 1048576)} MB)`, progress: 0 });
     up = await G.upload(key, audio, mime, m.title.slice(0, 60), p => setJob({ progress: p }));
-    setJob({ stage: `Gemini (${model}) đang nghe lại và gỡ băng, tách người nói`, progress: -1 });
-    const t = await G.transcribe(key, model, up.part, m, S.tuDien(s), m.durationSec);
+    setJob({ stage: 'Gemini đang nghe lại và gỡ băng, tách người nói', progress: -1 });
+    let model = s.model;
+    const saveModel = async md => { model = md; if (md !== s.model) await S.save({ model: md }); };
+    const t = await G.withModel(key, s.model, saveModel, md => G.transcribe(key, md, up.part, m, S.tuDien(s), m.durationSec));
     m = await db.getMeeting(id);
     if (!m.diarized && !m.liveSegments) m.liveSegments = m.segments;
     const keep = Object.fromEntries(Object.entries(m.speakers || {}).filter(([k]) => t.segments.some(x => x.speaker === k)));
     m = { ...m, segments: applyMarkers(t.segments, m.markers || []), diarized: true, speakers: { ...t.names, ...keep } };
     await db.putMeeting(m);
     setJob({ stage: 'Gemini đang soạn biên bản' });
-    const r = await G.compose(key, model, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; '));
+    const r = await G.withModel(key, model, saveModel, md => G.compose(key, md, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; ')));
     await db.putMinutes(build(m, r.json, s));
     const n = new Set(m.segments.map(x => x.speaker)).size;
     setJob({ running: false, note: `Gemini đã gỡ băng, tách ${n} người nói và soạn biên bản. Chạm vào tên người nói ở thẻ Lời thoại để sửa nếu chưa đúng.` });
@@ -362,8 +362,8 @@ async function composeFromText(id) {
   if (!(m.segments || []).length) { job = { id, running: false, error: 'Chưa có lời thoại để soạn.' }; route(); return; }
   setJob({ id, running: true, error: null, note: null, stage: 'Gemini đang soạn biên bản', progress: -1 });
   try {
-    const model = await G.resolveModel(key, s.model); if (model !== s.model) await S.save({ model });
-    const r = await G.compose(key, model, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; '));
+    let model = s.model;
+    const r = await G.withModel(key, s.model, async md => { model = md; if (md !== s.model) await S.save({ model: md }); }, md => G.compose(key, md, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; ')));
     await db.putMinutes(build(m, r.json, s));
     setJob({ running: false, note: `Đã soạn bằng ${model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.` });
   } catch (e) { setJob({ running: false, error: e.message || String(e) }); }
@@ -392,7 +392,7 @@ async function viewSettings() {
     <input class="in" id="key" type="password" autocomplete="off" placeholder="${coKhoa ? 'Đã có khóa. Dán khóa mới để thay' : 'Dán khóa vào đây'}">
     <div class="row"><button class="btn primary" id="kt">Lưu và kiểm tra khóa</button>${coKhoa ? '<button class="btn" id="xk">Xóa khóa</button>' : ''}</div>
     <div id="kq"></div>
-    <label class="lb">Mô hình soạn biên bản</label><input class="in" id="model" value="${esc(s.model)}"><div class="chips" id="models"></div>
+    <label class="lb">Mô hình soạn biên bản (để trống: app tự chọn)</label><input class="in" id="model" value="${esc(s.model)}" placeholder="Tự chọn"><div class="chips" id="models"></div>
     <h3>Thông tin đầu biên bản</h3>
     ${F.map(([k, l]) => `<label class="lb">${l}</label><input class="in" data-k="${k}" value="${esc(s[k])}">`).join('')}
     <label class="lb">Thành phần tham dự thường lệ (mỗi dòng một đơn vị hoặc người, vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng). Đưa vào biên bản khi cuộc họp không giới thiệu đủ</label><textarea class="in" data-k="thanhPhan" rows="4">${esc(s.thanhPhan)}</textarea>

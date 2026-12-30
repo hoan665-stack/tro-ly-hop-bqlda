@@ -82,7 +82,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             kq?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Khóa dùng được")) Mau.XanhLa else Mau.Do) }
 
             Text("Mô hình soạn biên bản", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(value = model, onValueChange = { model = it; s.model = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("Tên mô hình", fontFamily = BeVietnam) })
+            OutlinedTextField(value = model, onValueChange = { model = it; s.model = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("Tên mô hình (để trống: app tự chọn)", fontFamily = BeVietnam) })
             if (models.isNotEmpty()) FlowList(models.filter { it.contains("flash") || it.contains("pro") }.take(12), model) { model = it; s.model = it }
 
             HorizontalDivider(color = Mau.Vien)

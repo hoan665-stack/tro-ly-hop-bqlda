@@ -33,7 +33,7 @@ class AppSettings(ctx: Context) {
     /** Bật thì không gửi gì cho Gemini: chỉ ghi âm, chép lời trên máy, lập biên bản trống để tự điền. */
     var khongGuiRaNgoai: Boolean get() = p.getBoolean("khong_gui", false); set(v) = p.edit().putBoolean("khong_gui", v).apply()
 
-    var model: String get() = p.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"; set(v) = p.edit().putString("model", v.trim()).apply()
+    var model: String get() = p.getString("model", "") ?: ""; set(v) = p.edit().putString("model", v.trim()).apply()
 
     var apiKey: String
         get() = p.getString("khoa", null)?.let { runCatching { SecretBox.decrypt(it) }.getOrNull() } ?: ""

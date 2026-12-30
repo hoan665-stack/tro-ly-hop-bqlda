@@ -65,6 +65,35 @@ object GeminiAi {
             .filter { it.startsWith("gemini") && !it.contains("image") && !it.contains("tts") && !it.contains("embedding") }
     }
 
+    /** Google báo mô hình không còn dùng được (đã ngừng, hoặc không mở cho người dùng mới). */
+    class ModelUnavailable(msg: String) : IllegalStateException(msg)
+
+    /** Danh sách mô hình nên thử, theo thứ tự: mô hình anh chọn (nếu có), Flash mới nhất, rồi Flash Lite. */
+    fun candidates(key: String, wanted: String): List<String> {
+        val list = listModels(key)
+        fun ver(n: String) = Regex("gemini-(\\d+(?:\\.\\d+)?)").find(n)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
+        val bad = listOf("preview", "exp", "thinking", "live", "audio", "8b", "latest")
+        val flash = list.filter { it.contains("flash") && !it.contains("lite") && bad.none { b -> it.contains(b) } }.sortedByDescending { ver(it) }
+        val lite = list.filter { it.contains("flash-lite") && bad.none { b -> it.contains(b) } }.sortedByDescending { ver(it) }
+        val rest = list.filter { it.contains("flash") }.sortedByDescending { ver(it) }
+        val out = LinkedHashSet<String>()
+        if (wanted.isNotBlank() && wanted in list) out += wanted
+        out += flash; out += lite
+        if ("gemini-flash-latest" in list) out += "gemini-flash-latest"
+        out += rest
+        if (out.isEmpty()) throw IllegalStateException("Khóa này không dùng được mô hình Gemini Flash nào.")
+        return out.toList()
+    }
+
+    /** Chạy với mô hình tốt nhất; mô hình nào Google từ chối thì tự chuyển sang mô hình kế tiếp. */
+    fun <T> withModel(key: String, wanted: String, onModel: (String) -> Unit, block: (String) -> T): T {
+        var last: Throwable? = null
+        for (m in candidates(key, wanted).take(6)) {
+            try { return block(m).also { onModel(m) } } catch (e: ModelUnavailable) { last = e }
+        }
+        throw last ?: IllegalStateException("Chưa tìm được mô hình Gemini dùng được.")
+    }
+
     /** Chọn mô hình: giữ mô hình anh chọn nếu Google còn phục vụ, nếu không thì lấy bản Flash mới nhất. */
     fun resolveModel(key: String, wanted: String): String {
         val list = listModels(key)
@@ -117,6 +146,7 @@ object GeminiAi {
     /** Gọi generateContent, kiểm tra lý do dừng, bỏ phần suy nghĩ, đọc JSON. */
     private fun generate(key: String, model: String, req: JSONObject, readTimeout: Int = 300_000): Result {
         val (code, body) = http("POST", "$BASE/models/$model:generateContent", key, req.toString(), readTimeout)
+        if (code == 404 || (code in 400..403 && body.contains("no longer available", true))) throw ModelUnavailable(loi(code, body))
         if (code !in 200..299) throw IllegalStateException(loi(code, body))
         val r = JSONObject(body)
         val cand = r.optJSONArray("candidates")?.optJSONObject(0)

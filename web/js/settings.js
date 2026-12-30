@@ -6,7 +6,7 @@ export const TU_DIEN_MAC_DINH = 'Ủy ban nhân dân\nHội đồng nhân dân\n
 const MAC_DINH = {
   coQuanChuQuan: '', tenBan: '', kyHieu: 'BB', diaDiem: '', chuTri: '', chuTriChucVu: '', thuKy: '', thuKyChucVu: '',
   noiNhan: 'Các thành phần dự họp;\nLưu: VT, Hồ sơ.', thanhPhan: '', loaiHop: LOAI_HOP_MAC_DINH, tuDien: TU_DIEN_MAC_DINH,
-  model: 'gemini-flash-latest', khongGuiRaNgoai: false, chuTrucTiep: true,
+  model: '', khongGuiRaNgoai: false, chuTrucTiep: true,
 };
 
 let cache = null;
