@@ -400,7 +400,7 @@ async function viewSettings() {
     <label class="lb">Mô hình soạn biên bản (để trống: app tự chọn)</label><input class="in" id="model" value="${esc(s.model)}" placeholder="Tự chọn"><div class="chips" id="models"></div>
     <h3>Thông tin đầu biên bản</h3>
     ${F.map(([k, l]) => `<label class="lb">${l}</label><input class="in" data-k="${k}" value="${esc(s[k])}">`).join('')}
-    <label class="lb">Thành phần tham dự thường lệ (mỗi dòng một đơn vị hoặc người, vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng). Đưa vào biên bản khi cuộc họp không giới thiệu đủ</label><textarea class="in" data-k="thanhPhan" rows="4">${esc(s.thanhPhan)}</textarea>
+    <label class="lb">Thành phần tham dự thường lệ (mỗi dòng: Đơn vị: Họ tên, chức vụ; Họ tên, chức vụ. Vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng). Đưa vào biên bản khi cuộc họp không giới thiệu đủ</label><textarea class="in" data-k="thanhPhan" rows="4">${esc(s.thanhPhan)}</textarea>
     <label class="lb">Nơi nhận (mỗi dòng một nơi)</label><textarea class="in" data-k="noiNhan" rows="3">${esc(s.noiNhan)}</textarea>
     <label class="lb">Các loại họp ở trang chủ (mỗi dòng một loại)</label><textarea class="in" data-k="loaiHop" rows="4">${esc(s.loaiHop)}</textarea>
     <label class="lb">Thuật ngữ, tên riêng của đơn vị (mỗi dòng một cụm, giúp Gemini nghe đúng)</label><textarea class="in" data-k="tuDien" rows="5">${esc(s.tuDien)}</textarea>

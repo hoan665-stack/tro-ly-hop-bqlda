@@ -11,6 +11,24 @@ export function speakerName(m, label) { return (m.speakers?.[label] || '').trim(
 
 export function thanhPhanThuongLe(s) { return (s.thanhPhan || '').split('\n').map(x => x.trim().replace(/^[-•]\s*/, '').replace(/\.+$/, '')).filter(Boolean); }
 
+const DANH_XUNG = /^(ông|bà|đồng chí|đ\/c|anh|chị)\s+/i;
+const tenKhoa = t => { const x = (t || '').trim().replace(DANH_XUNG, '').toLowerCase(); return x === '?' ? '' : x; };
+// "Ông Nguyễn Văn A, Phó Giám đốc." Không rõ ông hay bà thì ghi "Ông/Bà" để thư ký sửa.
+function nguoiDong(ten, cv, dx) {
+  let t = v(ten), tien = 'Ông/Bà';
+  const m = DANH_XUNG.exec(t);
+  if (m) { const w = m[1].toLowerCase(); tien = (w === 'ông' || w === 'anh') ? 'Ông' : (w === 'bà' || w === 'chị') ? 'Bà' : 'Đồng chí'; t = t.slice(m[0].length).trim(); }
+  else { const d = (dx || '').trim().toLowerCase(); if (d === 'ông') tien = 'Ông'; else if (d === 'bà') tien = 'Bà'; else if (d === 'đồng chí') tien = 'Đồng chí'; }
+  return `${tien} ${t}, ${v(cv).replace(/\.+$/, '')}.`;
+}
+const daiDien = u => 'Đại diện ' + v((u || '').trim().replace(/[.:;]+$/, '').replace(/^đại diện\s+/i, ''));
+// Dòng Cài đặt "Đơn vị: Tên, chức vụ; Tên, chức vụ".
+function thuongLe(x) {
+  const i = x.indexOf(':');
+  const nguoi = i < 0 ? [] : x.slice(i + 1).split(';').map(p => p.trim().replace(/\.+$/, '')).filter(Boolean).map(p => { const j = p.indexOf(','); return j < 0 ? { ten: p, chuc_vu: '' } : { ten: p.slice(0, j).trim(), chuc_vu: p.slice(j + 1).trim() }; });
+  return { don_vi: (i < 0 ? x : x.slice(0, i)).trim(), nguoi };
+}
+
 export function conclusions(a) {
   return (Array.isArray(a) ? a : []).map(k => ({ noiDung: k.noi_dung || '', thucHien: k.thuc_hien || '', phoiHop: k.phoi_hop || '', han: k.han || '', hoSo: k.ho_so || '' }));
 }
@@ -29,19 +47,25 @@ export function build(meeting, ai, s) {
 
   add('doan', `Thời gian bắt đầu: ${gio(batDau)}, ngày ${pad(batDau.getDate())}/${pad(batDau.getMonth() + 1)}/${batDau.getFullYear()}.`);
   add('doan', `Địa điểm: ${v(ai.dia_diem || s.diaDiem)}.`);
-  add('doan', 'Thành phần tham dự:');
+  add('de_muc', 'I. THÀNH PHẦN THAM DỰ');
   const tp = (Array.isArray(ai.thanh_phan) ? ai.thanh_phan : []).slice();
   // Thành phần thường lệ trong Cài đặt: thêm những người, đơn vị chưa được giới thiệu trong cuộc họp
   const daCo = tp.map(d => [d.don_vi, ...(d.nguoi || []).map(n => n.ten)].join(' ').toLowerCase()).join(' | ');
-  thanhPhanThuongLe(s).forEach(x => { const key = x.split(/[:,]/)[0].trim().toLowerCase(); if (key && !daCo.includes(key)) tp.push({ don_vi: x, nguoi: [] }); });
-  if (!tp.length) add('gach', `- ${THIEU}`);
+  thanhPhanThuongLe(s).forEach(x => { const key = x.split(/[:,]/)[0].trim().toLowerCase(); if (key && !daCo.includes(key)) tp.push(thuongLe(x)); });
+  let stt = 1;
+  add('doan', `${stt++}. Chủ trì (chủ tọa): ` + nguoiDong(chuTriTen, chuTriCv, chuTri.danh_xung));
+  const boQua = [tenKhoa(chuTriTen), tenKhoa(thuKyTen)].filter(Boolean);
+  if (!tp.length) add('doan', `${stt++}. Đại diện các đơn vị: ${THIEU}`);
   tp.forEach(d => {
-    const nguoi = (d.nguoi || []).map(n => [n.ten, n.chuc_vu].filter(ok).join(', ') || THIEU);
-    add('gach', `- ${v(d.don_vi)}` + (nguoi.length ? ': ' + nguoi.join('; ') + '.' : '.'));
+    const ds = d.nguoi || [];
+    const con = ds.filter(n => !boQua.includes(tenKhoa(n.ten)));
+    if (ds.length && !con.length) return;
+    add('doan', `${stt++}. ${daiDien(d.don_vi)}:`);
+    if (!con.length) add('gach', '- ' + nguoiDong('', '', ''));
+    con.forEach(n => add('gach', '- ' + nguoiDong(n.ten, n.chuc_vu, n.danh_xung)));
   });
-  add('doan', `Chủ trì (chủ tọa): ${v(chuTriTen)}, ${v(chuTriCv)}.`);
-  add('doan', `Thư ký (người ghi biên bản): ${v(thuKyTen)}` + (ok(thuKyCv) ? `, ${thuKyCv}.` : '.'));
-  add('de_muc', 'Nội dung:');
+  add('doan', `${stt}. Thư ký (người ghi biên bản): ` + nguoiDong(thuKyTen, thuKyCv, thuKy.danh_xung));
+  add('de_muc', 'II. NỘI DUNG CUỘC HỌP');
   let muc = 1;
   const bc = ai.bao_cao || [];
   if (bc.length) { add('muc_nho', `${muc++}. Báo cáo của các đơn vị`); bc.forEach(r => add('gach', `- ${v(r.don_vi)}: ` + strs(r.noi_dung).join(' '))); }
@@ -50,18 +74,18 @@ export function build(meeting, ai, s) {
     add('muc_nho', `${muc++}. Ý kiến thảo luận`);
     tl.forEach((t, i) => { add('doan', `${String.fromCharCode(97 + i)}) ${t.van_de || ''}`); (t.y_kien || []).forEach(k => add('gach', `- ${v(k.nguoi)}: ${k.y_kien || ''}`)); });
   }
+  if (muc === 1) add('doan', THIEU);
   const kl = conclusions(ai.ket_luan);
-  add('muc_nho', `${muc}. Kết luận của chủ trì`);
+  add('de_muc', 'III. KẾT LUẬN CỦA CHỦ TRÌ');
   if (!kl.length) add('doan', THIEU);
   kl.forEach((k, i) => {
     const ph = ok(k.phoiHop) ? `; phối hợp: ${k.phoiHop}` : '';
     const hs = ok(k.hoSo) ? ` Hồ sơ: ${k.hoSo}.` : '';
-    add('doan', `${muc}.${i + 1}. ${k.noiDung.replace(/\.+$/, '')}. Đơn vị thực hiện: ${v(k.thucHien)}${ph}. Thời hạn: ${ngayVN(k.han)}.${hs}`);
+    add('doan', `${i + 1}. ${k.noiDung.replace(/\.+$/, '')}. Đơn vị thực hiện: ${v(k.thucHien)}${ph}. Thời hạn: ${ngayVN(k.han)}.${hs}`);
   });
   if (kl.length) b.push({ k: 'bang', t: 'Bảng phân công công việc:' });
-  muc++;
   const ctn = ai.chua_thong_nhat || [];
-  if (ctn.length) { add('muc_nho', `${muc++}. Các vấn đề chưa thống nhất`); ctn.forEach(r => add('gach', `- ${r.van_de || ''}: ${r.huong_xu_ly || ''}`)); }
+  if (ctn.length) { add('de_muc', 'IV. CÁC VẤN ĐỀ CHƯA THỐNG NHẤT'); ctn.forEach(r => add('gach', `- ${r.van_de || ''}: ${r.huong_xu_ly || ''}`)); }
   if (ok(ai.hop_tiep_theo)) add('doan', `Cuộc họp tiếp theo: ${ai.hop_tiep_theo}.`);
   add('doan', `Cuộc họp kết thúc vào ${gio(ketThuc)}, ngày ${ngayDai(ketThuc)}.`);
 

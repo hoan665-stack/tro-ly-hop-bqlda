@@ -94,7 +94,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             ).forEach { (k, nhan) ->
                 OutlinedTextField(value = f[k] ?: "", onValueChange = { f[k] = it; daLuu = false }, singleLine = true, label = { Text(nhan, fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth())
             }
-            OutlinedTextField(value = f["thanhphan"] ?: "", onValueChange = { f["thanhphan"] = it; daLuu = false }, label = { Text("Thành phần tham dự thường lệ (mỗi dòng một đơn vị hoặc người)", fontFamily = BeVietnam) }, supportingText = { Text("Đưa vào biên bản khi cuộc họp không giới thiệu đủ. Vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(value = f["thanhphan"] ?: "", onValueChange = { f["thanhphan"] = it; daLuu = false }, label = { Text("Thành phần tham dự thường lệ (mỗi dòng một đơn vị hoặc người)", fontFamily = BeVietnam) }, supportingText = { Text("Đưa vào biên bản khi cuộc họp không giới thiệu đủ. Mỗi dòng: Đơn vị: Họ tên, chức vụ; Họ tên, chức vụ. Vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(value = f["noinhan"] ?: "", onValueChange = { f["noinhan"] = it; daLuu = false }, label = { Text("Nơi nhận (mỗi dòng một nơi)", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(value = f["loaihop"] ?: "", onValueChange = { f["loaihop"] = it; daLuu = false }, label = { Text("Các loại họp ở trang chủ (mỗi dòng một loại)", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             Spacer(Modifier.height(8.dp))
