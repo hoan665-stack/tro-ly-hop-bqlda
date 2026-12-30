@@ -92,6 +92,7 @@ object Jobs {
         if (m.segments.isEmpty()) { _ai.value = AiState(id, error = "Chưa có lời thoại để soạn."); return }
         _ai.value = AiState(id, running = true)
         val my = ++aiRun
+        GeminiAi.batDauLuot()
         App.scope.launch {
             try {
                 val r = withContext(Dispatchers.IO) { GeminiAi.withModel(key, s.model, { if (it != s.model) s.model = it }) { md -> GeminiAi.compose(key, md, m, MeetingStore.dictionaryForAsr(ctx), s.chuTri, s.thuKy, s.thanhPhanList().joinToString("; ")) } }
@@ -100,7 +101,7 @@ object Jobs {
                 if (my == aiRun) _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
             } catch (t: Throwable) {
                 if (my == aiRun) _ai.value = AiState(id, error = loiMang(t, ctx) ?: t.message ?: "Chưa soạn được")
-            }
+            } finally { GeminiAi.thaMang() }
         }
     }
 
@@ -127,6 +128,7 @@ object Jobs {
         if (!MeetingStore.audio(m).exists()) { composeMinutes(ctx, id); return }
         _ai.value = AiState(id, running = true, stage = "Đang nén file ghi âm", progress = 0f)
         val my = ++aiRun
+        GeminiAi.batDauLuot()
         App.scope.launch {
             var up: GeminiAi.Uploaded? = null
             try {
@@ -152,6 +154,7 @@ object Jobs {
                 if (my == aiRun) _ai.value = AiState(id, error = loiMang(t, ctx) ?: t.message ?: "Chưa xử lý được")
             } finally {
                 up?.let { u -> withContext(Dispatchers.IO) { GeminiAi.deleteFile(key, u.name) } }
+                GeminiAi.thaMang()
             }
         }
     }
@@ -169,6 +172,11 @@ object Jobs {
         val dut = t is java.net.SocketTimeoutException || t is javax.net.ssl.SSLException || t is java.io.InterruptedIOException
         if (!ketNoi && !dut) return null
         val chiTiet = " (Chi tiết: ${t.javaClass.simpleName}: ${t.message ?: ""})"
+        if (t is java.net.UnknownHostException) when (GeminiAi.daThu4G) {
+            false -> return "Mạng Wi-Fi đang dùng không tới được máy chủ Google: điện thoại không tra được địa chỉ máy chủ (lỗi DNS). Thường do Wi-Fi đó chặn dịch vụ Google, hoặc Wi-Fi không ra được internet. App đã thử chuyển sang 4G nhưng dữ liệu di động đang tắt hoặc không có sóng. Anh tắt Wi-Fi, bật dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên.$chiTiet"
+            true -> return "Cả Wi-Fi và 4G đều không tra được địa chỉ máy chủ Google (lỗi DNS). Thường do DNS riêng tư, VPN hoặc ứng dụng chặn quảng cáo đang chặn tên miền của Google. Anh vào Cài đặt điện thoại, mục Kết nối, Cài đặt kết nối khác, DNS riêng tư, chọn Tự động; tắt VPN hoặc app chặn quảng cáo (nếu có) rồi bấm lại. File ghi âm vẫn còn nguyên.$chiTiet"
+            null -> {}
+        }
         if (!coMang(ctx)) return "Điện thoại chưa có mạng internet nên chưa kết nối được Gemini. Anh bật Wi-Fi hoặc dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên. Không có mạng thì có thể bật Không gửi ra ngoài trong Cài đặt để lập biên bản trên máy.$chiTiet"
         if (dut) return "Kết nối tới Gemini bị ngắt giữa chừng, app đã thử lại 3 lần. Anh bấm lại khi sóng ổn định hơn. File ghi âm vẫn còn nguyên.$chiTiet"
         return "Điện thoại đang có mạng nhưng không kết nối được máy chủ Google, app đã thử lại 3 lần. Thường do: Wi-Fi cơ quan chặn dịch vụ Google; app bị chế độ tiết kiệm pin chặn mạng khi chạy nền; hoặc mạng đang chuyển giữa Wi-Fi và 4G. Anh thử: tắt Wi-Fi để dùng 4G rồi bấm lại; trong Cài đặt điện thoại, mục Pin của app chọn Không hạn chế. File ghi âm vẫn còn nguyên.$chiTiet"

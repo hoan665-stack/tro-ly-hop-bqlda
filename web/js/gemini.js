@@ -29,7 +29,7 @@ async function http(method, url, key, body) {
       if (lan < 3) { await new Promise(ok => setTimeout(ok, lan === 1 ? 3000 : 8000)); continue; }
       throw new Error(navigator.onLine === false
         ? 'Máy chưa có mạng internet nên chưa kết nối được Gemini. Anh bật Wi-Fi hoặc dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên.'
-        : `Máy đang có mạng nhưng không kết nối được máy chủ Google, app đã thử lại 3 lần. Thường do Wi-Fi cơ quan chặn dịch vụ Google, hoặc mạng đang chuyển giữa Wi-Fi và 4G. Anh thử chuyển sang 4G rồi bấm lại. File ghi âm vẫn còn nguyên. (Chi tiết: ${e.message})`);
+        : `Máy đang có mạng nhưng không tới được máy chủ Google, app đã thử lại 3 lần. Thường do mạng Wi-Fi đang dùng chặn dịch vụ Google, hoặc DNS riêng tư, VPN, tiện ích chặn quảng cáo chặn tên miền của Google. Anh tắt Wi-Fi để dùng 4G, hoặc tắt VPN, tiện ích chặn quảng cáo rồi bấm lại. File ghi âm vẫn còn nguyên. (Chi tiết: ${e.message})`);
     }
   }
   const t = await r.text();

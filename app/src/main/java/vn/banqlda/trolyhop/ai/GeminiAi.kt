@@ -18,20 +18,58 @@ object GeminiAi {
 
     class Result(val json: JSONObject, val inputTokens: Int, val outputTokens: Int, val model: String)
 
-    /** Lỗi kết nối tạm thời (DNS, chuyển Wi-Fi sang 4G, sóng yếu): đợi rồi thử lại, tối đa 3 lần. */
+    // ---- Mạng dự phòng: Wi-Fi không tới được máy chủ Google (lỗi DNS) thì chuyển sang dữ liệu di động ----
+    @Volatile var appCtx: android.content.Context? = null
+    @Volatile private var mang4G: android.net.Network? = null
+    @Volatile private var cb4G: android.net.ConnectivityManager.NetworkCallback? = null
+    /** Đã thử chuyển sang 4G: null = chưa thử, true = đang dùng 4G, false = không có 4G. */
+    @Volatile var daThu4G: Boolean? = null; private set
+
+    private fun open(url: String): HttpURLConnection = (mang4G?.openConnection(URL(url)) ?: URL(url).openConnection()) as HttpURLConnection
+
+    private fun xin4G(): Boolean {
+        if (mang4G != null) return true
+        val ctx = appCtx ?: return false
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { mang4G = network; latch.countDown() }
+            override fun onLost(network: android.net.Network) { if (mang4G == network) mang4G = null }
+        }
+        val req = android.net.NetworkRequest.Builder()
+            .addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        return runCatching {
+            cm.requestNetwork(req, cb); cb4G = cb
+            latch.await(12, java.util.concurrent.TimeUnit.SECONDS)
+            (mang4G != null).also { daThu4G = it; if (!it) thaMang() }
+        }.getOrElse { daThu4G = false; false }
+    }
+
+    /** Gọi khi xong một lượt soạn: trả lại mạng 4G đã xin. */
+    fun thaMang() {
+        val cb = cb4G ?: run { mang4G = null; return }
+        cb4G = null; mang4G = null
+        runCatching { appCtx?.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+    }
+    fun batDauLuot() { daThu4G = null }
+
+    /** Lỗi kết nối tạm thời (DNS, chuyển Wi-Fi sang 4G, sóng yếu): đợi rồi thử lại, tối đa 3 lần; lỗi DNS thì thử qua 4G. */
     fun <T> thuLai(block: () -> T): T {
         var lan = 0
         while (true) {
             try { return block() }
             catch (e: java.io.IOException) {
-                if (e is java.io.FileNotFoundException || ++lan >= 3) throw e
+                if (e is java.io.FileNotFoundException) throw e
+                if (e is java.net.UnknownHostException && mang4G == null && daThu4G == null && xin4G()) continue
+                if (++lan >= 3) throw e
                 Thread.sleep(if (lan == 1) 3_000 else 8_000)
             }
         }
     }
 
     private fun http(method: String, url: String, key: String, body: String? = null, readTimeout: Int = 300_000): Pair<Int, String> = thuLai {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = open(url)
         c.requestMethod = method
         c.connectTimeout = 20_000; c.readTimeout = readTimeout
         c.setRequestProperty("x-goog-api-key", key)
@@ -190,7 +228,7 @@ object GeminiAi {
     fun upload(key: String, f: java.io.File, mime: String, displayName: String, onProgress: (Float) -> Unit): Uploaded = thuLai { upload1(key, f, mime, displayName, onProgress) }
 
     private fun upload1(key: String, f: java.io.File, mime: String, displayName: String, onProgress: (Float) -> Unit): Uploaded {
-        val start = URL("https://generativelanguage.googleapis.com/upload/v1beta/files").openConnection() as HttpURLConnection
+        val start = open("https://generativelanguage.googleapis.com/upload/v1beta/files")
         start.requestMethod = "POST"; start.doOutput = true; start.connectTimeout = 20_000; start.readTimeout = 60_000
         start.setRequestProperty("x-goog-api-key", key)
         start.setRequestProperty("X-Goog-Upload-Protocol", "resumable")
@@ -204,7 +242,7 @@ object GeminiAi {
         val upUrl = start.getHeaderField("X-Goog-Upload-URL") ?: throw IllegalStateException("Gemini không nhận file ghi âm")
         start.disconnect()
 
-        val c = URL(upUrl).openConnection() as HttpURLConnection
+        val c = open(upUrl)
         c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 20_000; c.readTimeout = 300_000
         c.setFixedLengthStreamingMode(f.length())
         c.setRequestProperty("X-Goog-Upload-Offset", "0")
