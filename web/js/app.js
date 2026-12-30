@@ -300,7 +300,7 @@ function sheet(mn) {
     ${!mn.chinhThuc ? '<div class="duthao">DỰ THẢO</div>' : ''}
     <div class="ttl">BIÊN BẢN</div><div class="blk ten" data-i="ten">${red(mn.tenCuocHop)}</div>
     ${blocks}
-    <div class="sign"><div><b>THƯ KÝ</b><i>(Chữ ký)</i><b>${mn.thuKy ? esc(mn.thuKy) : `<span class="thieu">${THIEU}</span>`}</b></div><div><b>CHỦ TỌA</b><i>(Chữ ký)</i><b>${mn.chuToa ? esc(mn.chuToa) : `<span class="thieu">${THIEU}</span>`}</b></div></div>
+    <div class="sign"><div><b>THƯ KÝ</b><i>(Ký, ghi rõ họ tên)</i><b>${mn.thuKy ? esc(mn.thuKy) : `<span class="thieu">${THIEU}</span>`}</b></div><div><b>CHỦ TỌA</b><i>(Ký, ghi rõ họ tên)</i><b>${mn.chuToa ? esc(mn.chuToa) : `<span class="thieu">${THIEU}</span>`}</b></div></div><div class="sign1"><b>CÁC THÀNH VIÊN KHÁC</b><i>(Ký, ghi rõ họ tên)</i></div>
     <div class="nn"><b><i>Nơi nhận:</i></b>${mn.noiNhan.map(x => `<div>- ${esc(x)}</div>`).join('')}</div>
   </div>
   <div class="sheet-ctl"><label class="sw"><input type="checkbox" id="ct" ${mn.chinhThuc ? 'checked' : ''}><span></span></label><span>${mn.chinhThuc ? 'Bản chính thức (đã bỏ chữ DỰ THẢO)' : 'Đang là dự thảo. Gạt sang khi đã duyệt xong'}</span></div>

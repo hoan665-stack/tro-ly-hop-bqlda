@@ -53,9 +53,10 @@ function documentXml(m) {
     else if (x.k === 'bang') body += p(runs(x.t, 26, { b: true }), { indent: 567, keep: true }) + taskTable(m);
     else body += p(runs(x.t), { indent: 567 });
   });
-  const ky = (chuc, ten) => p(run(chuc, 26, { b: true }), { align: 'center', after: 0 }) + p(run('(Chữ ký)', 26, { i: true }), { align: 'center', after: 1200 }) +
+  const ky = (chuc, ten) => p(run(chuc, 26, { b: true }), { align: 'center', after: 0 }) + p(run('(Ký, ghi rõ họ tên)', 26, { i: true }), { align: 'center', after: 1200 }) +
     p(ten ? run(ten, 26, { b: true }) : run(THIEU, 26, { b: true, color: RED }), { align: 'center', after: 0 });
   body += p('', { after: 120 }) + table([4677, 4678], [ky('THƯ KÝ', m.thuKy), ky('CHỦ TỌA', m.chuToa)]);
+  body += p(run('CÁC THÀNH VIÊN KHÁC', 26, { b: true }), { align: 'center', before: 360, after: 0 }) + p(run('(Ký, ghi rõ họ tên)', 26, { i: true }), { align: 'center', after: 1200 });
   body += p(run('Nơi nhận:', 24, { b: true, i: true }), { align: 'left', before: 240, after: 0 });
   m.noiNhan.forEach(x => body += p(run(`- ${x}`, 22), { align: 'left', after: 0 }));
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

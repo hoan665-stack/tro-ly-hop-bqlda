@@ -215,12 +215,14 @@ private fun Sheet(m: Minutes, modifier: Modifier, onChange: (Minutes) -> Unit) {
                     listOf("THƯ KÝ" to m.thuKy, "CHỦ TỌA" to m.chuToa).forEach { (chuc, ten) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(chuc, style = t.copy(fontWeight = FontWeight.Bold))
-                            Text("(Chữ ký)", style = t.copy(fontStyle = FontStyle.Italic))
+                            Text("(Ký, ghi rõ họ tên)", style = t.copy(fontStyle = FontStyle.Italic))
                             Spacer(Modifier.height(36.dp))
                             Text(ten.ifBlank { Minutes.THIEU }, style = t.copy(fontWeight = FontWeight.Bold, color = if (ten.isBlank()) Color(0xFFC00000) else Color.Black))
                         }
                     }
                 }
+                Text("CÁC THÀNH VIÊN KHÁC", style = t.copy(fontWeight = FontWeight.Bold), modifier = Modifier.fillMaxWidth().padding(top = 18.dp), textAlign = TextAlign.Center)
+                Text("(Ký, ghi rõ họ tên)", style = t.copy(fontStyle = FontStyle.Italic), modifier = Modifier.fillMaxWidth().padding(bottom = 30.dp), textAlign = TextAlign.Center)
                 Text("Nơi nhận:", style = t.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic), modifier = Modifier.padding(top = 14.dp))
                 m.noiNhan.forEach { Text("- $it", style = t.copy(fontSize = 11.sp)) }
             }

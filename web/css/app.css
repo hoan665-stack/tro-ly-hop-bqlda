@@ -117,3 +117,5 @@ body:has(.dark) { background: var(--thep-dem); }
 .update { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 70; border: 0; background: var(--vang); color: var(--muc); font-weight: 700; padding: 12px 18px; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.2); cursor: pointer; }
 :focus-visible { outline: 3px solid var(--vang); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .dot.blink, .bar.indet i { animation: none; } }
+
+.sign1{display:flex;flex-direction:column;align-items:center;margin:18px 0 40px}.sign1 i{font-style:italic}
