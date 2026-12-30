@@ -1,0 +1,36 @@
+name: Đăng bản web
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ghi số phiên bản
+        run: |
+          V="w${{ github.run_number }}"
+          grep -rl "__V__" web | xargs sed -i "s/__V__/$V/g"
+          grep -rn "$V" web/index.html web/sw.js | head
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: dep
+        uses: actions/deploy-pages@v4

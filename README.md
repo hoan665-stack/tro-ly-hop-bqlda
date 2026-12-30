@@ -10,3 +10,7 @@ App ghi âm cuộc họp, chép lời tiếng Việt ngay trên máy (TinyASR), 
 - GitHub Actions dựng APK mỗi lần đẩy mã lên nhánh main.
 
 Giấy phép: GPL-3.0-or-later (theo TinyASR). Phông Be Vietnam Pro: SIL Open Font License.
+
+## Bản web (iPhone, iPad, máy tính bảng, laptop)
+
+Thư mục `web/` là bản web cài được (PWA), đăng tự động lên GitHub Pages. Mở bằng Safari trên iPhone/iPad rồi chọn Thêm vào Màn hình chính; trên laptop mở bằng Chrome hoặc Edge rồi chọn Cài đặt ứng dụng. Dữ liệu lưu ngay trong trình duyệt của máy. Bộ nén MP3 dùng lamejs (LGPL-3.0).

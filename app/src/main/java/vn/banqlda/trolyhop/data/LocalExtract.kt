@@ -12,7 +12,7 @@ import java.util.Calendar
 object LocalExtract {
     private val GIOI_THIEU = listOf("thành phần", "tham dự", "giới thiệu", "chủ trì", "đại biểu", "đại diện", "thư ký", "có mặt")
     private val GIAO_VIEC = listOf("giao", "đề nghị", "yêu cầu", "thống nhất", "hoàn thành", "chịu trách nhiệm", "khẩn trương", "trước ngày", "chậm nhất", "báo cáo", "tham mưu", "phối hợp")
-    private val DONG_TU = "chủ trì|thực hiện|khẩn trương|hoàn thành|tham mưu|rà soát|báo cáo|phối hợp|lập|xây dựng|kiểm tra|có trách nhiệm|chuẩn bị|tổng hợp|làm việc|gửi|trình"
+    private val DONG_TU = "chủ trì|thực hiện|khẩn trương|hoàn thành|tham mưu|rà soát|báo cáo|phối hợp|lập|kiểm tra|có trách nhiệm|chuẩn bị|tổng hợp|làm việc|gửi|trình"
 
     fun extract(m: Meeting): JSONObject {
         val segs = m.segments
@@ -64,7 +64,7 @@ object LocalExtract {
             ?.trim()?.split(Regex("\\s+"))?.take(8)?.joinToString(" ")?.takeIf { it.length >= 2 }?.replaceFirstChar { it.uppercase() }
 
     private fun phoiHop(t: String): String? =
-        Regex("(?i)phối hợp(?: với)?\\s+([^,.;:]{2,60})").find(t)?.groupValues?.get(1)?.trim()?.split(Regex("\\s+"))?.take(8)?.joinToString(" ")
+        Regex("(?i)phối hợp(?: với)?\\s+([^,.;:]{2,60}?)(?=\\s+(?:$DONG_TU|trước|chậm nhất|trong)(?=\\s|$|[,.;:])|[,.;:]|$)").find(t)?.groupValues?.get(1)?.trim()?.split(Regex("\\s+"))?.take(8)?.joinToString(" ")
 
     /** Thời hạn "trước ngày 15/1", "chậm nhất ngày 15 tháng 1 năm 2027" thành YYYY-MM-DD. */
     private fun han(t: String, hop: Calendar): String? {

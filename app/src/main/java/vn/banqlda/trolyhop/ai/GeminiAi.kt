@@ -90,7 +90,7 @@ object GeminiAi {
             - Ngày họp: $d (dùng ngày này để tính thời hạn "thứ Sáu tuần này", "cuối tháng"...)
             - Thời lượng ghi âm: ${Meeting.fmt(m.durationSec)}
             - Chủ trì thường lệ: ${chuTri.ifBlank { "chưa khai" }}; thư ký thường lệ: ${thuKy.ifBlank { "chưa khai" }}
-            - Thuật ngữ, tên riêng của dự án: ${dictionary.ifBlank { "không có" }}
+            - Thuật ngữ, tên riêng của đơn vị: ${dictionary.ifBlank { "không có" }}
 
             ${if (m.diarized) "Lời thoại do Gemini gỡ băng từ file ghi âm, đã tách người nói. Nhãn \"Người nói N\" là người chưa rõ tên: giữ nguyên nhãn đó khi viết, không tự đặt tên." else "Lời thoại do máy chép tự động trên điện thoại (không tách người nói, có thể nghe sai)."}
             Dấu (KẾT LUẬN), (GIAO VIỆC), (GHI CHÚ) là chỗ thư ký bấm đánh dấu khi đang họp: ưu tiên các câu này.
