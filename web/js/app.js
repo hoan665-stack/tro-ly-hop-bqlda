@@ -346,7 +346,7 @@ async function geminiFromAudio(id) {
     m = { ...m, segments: applyMarkers(t.segments, m.markers || []), diarized: true, speakers: { ...t.names, ...keep } };
     await db.putMeeting(m);
     setJob({ stage: 'Gemini đang soạn biên bản' });
-    const r = await G.compose(key, model, m, S.tuDien(s), s.chuTri, s.thuKy);
+    const r = await G.compose(key, model, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; '));
     await db.putMinutes(build(m, r.json, s));
     const n = new Set(m.segments.map(x => x.speaker)).size;
     setJob({ running: false, note: `Gemini đã gỡ băng, tách ${n} người nói và soạn biên bản. Chạm vào tên người nói ở thẻ Lời thoại để sửa nếu chưa đúng.` });
@@ -363,7 +363,7 @@ async function composeFromText(id) {
   setJob({ id, running: true, error: null, note: null, stage: 'Gemini đang soạn biên bản', progress: -1 });
   try {
     const model = await G.resolveModel(key, s.model); if (model !== s.model) await S.save({ model });
-    const r = await G.compose(key, model, m, S.tuDien(s), s.chuTri, s.thuKy);
+    const r = await G.compose(key, model, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; '));
     await db.putMinutes(build(m, r.json, s));
     setJob({ running: false, note: `Đã soạn bằng ${model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.` });
   } catch (e) { setJob({ running: false, error: e.message || String(e) }); }
@@ -395,6 +395,7 @@ async function viewSettings() {
     <label class="lb">Mô hình soạn biên bản</label><input class="in" id="model" value="${esc(s.model)}"><div class="chips" id="models"></div>
     <h3>Thông tin đầu biên bản</h3>
     ${F.map(([k, l]) => `<label class="lb">${l}</label><input class="in" data-k="${k}" value="${esc(s[k])}">`).join('')}
+    <label class="lb">Thành phần tham dự thường lệ (mỗi dòng một đơn vị hoặc người, vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng). Đưa vào biên bản khi cuộc họp không giới thiệu đủ</label><textarea class="in" data-k="thanhPhan" rows="4">${esc(s.thanhPhan)}</textarea>
     <label class="lb">Nơi nhận (mỗi dòng một nơi)</label><textarea class="in" data-k="noiNhan" rows="3">${esc(s.noiNhan)}</textarea>
     <label class="lb">Các loại họp ở trang chủ (mỗi dòng một loại)</label><textarea class="in" data-k="loaiHop" rows="4">${esc(s.loaiHop)}</textarea>
     <label class="lb">Thuật ngữ, tên riêng của đơn vị (mỗi dòng một cụm, giúp Gemini nghe đúng)</label><textarea class="in" data-k="tuDien" rows="5">${esc(s.tuDien)}</textarea>

@@ -5,7 +5,7 @@ export const LOAI_HOP_MAC_DINH = 'Họp giao ban\nHọp chuyên đề\nHọp x�
 export const TU_DIEN_MAC_DINH = 'Ủy ban nhân dân\nHội đồng nhân dân\nnghị quyết\nquyết định\ntờ trình\ncông văn\nkế hoạch\nbáo cáo\nđề án\nngân sách\ngiải ngân\nthủ tục hành chính\ncải cách hành chính\nchuyển đổi số';
 const MAC_DINH = {
   coQuanChuQuan: '', tenBan: '', kyHieu: 'BB', diaDiem: '', chuTri: '', chuTriChucVu: '', thuKy: '', thuKyChucVu: '',
-  noiNhan: 'Các thành phần dự họp;\nLưu: VT, Hồ sơ.', loaiHop: LOAI_HOP_MAC_DINH, tuDien: TU_DIEN_MAC_DINH,
+  noiNhan: 'Các thành phần dự họp;\nLưu: VT, Hồ sơ.', thanhPhan: '', loaiHop: LOAI_HOP_MAC_DINH, tuDien: TU_DIEN_MAC_DINH,
   model: 'gemini-flash-latest', khongGuiRaNgoai: false, chuTrucTiep: true,
 };
 

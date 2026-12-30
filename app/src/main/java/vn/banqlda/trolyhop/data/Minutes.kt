@@ -122,8 +122,11 @@ data class Minutes(
             add(BlockKind.DOAN, "Thời gian bắt đầu: ${gio.format(batDau)}, ngày ${SimpleDateFormat("dd/MM/yyyy", Locale("vi")).format(batDau)}.")
             add(BlockKind.DOAN, "Địa điểm: ${v(ai.optString("dia_diem").ifBlank { s.diaDiem })}.")
             add(BlockKind.DOAN, "Thành phần tham dự:")
-            val tp = ai.optJSONArray("thanh_phan")
-            if (tp == null || tp.length() == 0) add(BlockKind.GACH, "- $THIEU")
+            val tp = JSONArray(); ai.optJSONArray("thanh_phan")?.let { a -> for (i in 0 until a.length()) tp.put(a.get(i)) }
+            // Thành phần thường lệ trong Cài đặt: thêm những người, đơn vị chưa được giới thiệu trong cuộc họp
+            val daCo = (0 until tp.length()).joinToString(" | ") { i -> val d = tp.getJSONObject(i); (listOf(d.optString("don_vi")) + (d.optJSONArray("nguoi")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("ten") } } ?: emptyList())).joinToString(" ") }.lowercase()
+            s.thanhPhanList().forEach { x -> val k = x.split(':', ',').first().trim().lowercase(); if (k.isNotEmpty() && !daCo.contains(k)) tp.put(JSONObject().put("don_vi", x).put("nguoi", JSONArray())) }
+            if (tp.length() == 0) add(BlockKind.GACH, "- $THIEU")
             else for (i in 0 until tp.length()) {
                 val d = tp.getJSONObject(i)
                 val nguoi = d.optJSONArray("nguoi")?.let { a -> (0 until a.length()).map { val n = a.getJSONObject(it); listOf(n.optString("ten"), n.optString("chuc_vu")).filter { x -> x.isNotBlank() && x != "?" }.joinToString(", ").ifBlank { THIEU } } } ?: emptyList()

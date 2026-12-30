@@ -90,7 +90,7 @@ object Jobs {
         _ai.value = AiState(id, running = true)
         App.scope.launch {
             try {
-                val r = withContext(Dispatchers.IO) { val md = GeminiAi.resolveModel(key, s.model).also { if (it != s.model) s.model = it }; GeminiAi.compose(key, md, m, MeetingStore.dictionaryForAsr(ctx), s.chuTri, s.thuKy) }
+                val r = withContext(Dispatchers.IO) { val md = GeminiAi.resolveModel(key, s.model).also { if (it != s.model) s.model = it }; GeminiAi.compose(key, md, m, MeetingStore.dictionaryForAsr(ctx), s.chuTri, s.thuKy, s.thanhPhanList().joinToString("; ")) }
                 Minutes.save(id, Minutes.build(m, r.json, s))
                 _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
             } catch (t: Throwable) {
@@ -136,7 +136,7 @@ object Jobs {
                 val named = cur.copy(segments = Meeting.applyMarkers(t.segments, cur.markers), diarized = true, speakers = t.names + cur.speakers.filterKeys { k -> t.segments.any { it.speaker == k } })
                 MeetingStore.save(named)
                 _ai.value = _ai.value.copy(stage = "Gemini đang soạn biên bản")
-                val r = withContext(Dispatchers.IO) { GeminiAi.compose(key, model, named, MeetingStore.dictionaryForAsr(app), s.chuTri, s.thuKy) }
+                val r = withContext(Dispatchers.IO) { GeminiAi.compose(key, model, named, MeetingStore.dictionaryForAsr(app), s.chuTri, s.thuKy, s.thanhPhanList().joinToString("; ")) }
                 Minutes.save(id, Minutes.build(named, r.json, s))
                 _ai.value = AiState(id, note = "Gemini đã gỡ băng, tách ${named.speakerLabels().size} người nói và soạn biên bản. Anh bấm vào tên người nói ở thẻ Lời thoại để đổi tên thật.")
             } catch (t: Throwable) {

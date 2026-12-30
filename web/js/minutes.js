@@ -9,6 +9,8 @@ export function ngayVN(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '
 export function fmt(sec) { const t = Math.max(0, Math.floor(sec || 0)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`; }
 export function speakerName(m, label) { return (m.speakers?.[label] || '').trim() || label; }
 
+export function thanhPhanThuongLe(s) { return (s.thanhPhan || '').split('\n').map(x => x.trim().replace(/^[-•]\s*/, '').replace(/\.+$/, '')).filter(Boolean); }
+
 export function conclusions(a) {
   return (Array.isArray(a) ? a : []).map(k => ({ noiDung: k.noi_dung || '', thucHien: k.thuc_hien || '', phoiHop: k.phoi_hop || '', han: k.han || '', hoSo: k.ho_so || '' }));
 }
@@ -28,7 +30,10 @@ export function build(meeting, ai, s) {
   add('doan', `Thời gian bắt đầu: ${gio(batDau)}, ngày ${pad(batDau.getDate())}/${pad(batDau.getMonth() + 1)}/${batDau.getFullYear()}.`);
   add('doan', `Địa điểm: ${v(ai.dia_diem || s.diaDiem)}.`);
   add('doan', 'Thành phần tham dự:');
-  const tp = Array.isArray(ai.thanh_phan) ? ai.thanh_phan : [];
+  const tp = (Array.isArray(ai.thanh_phan) ? ai.thanh_phan : []).slice();
+  // Thành phần thường lệ trong Cài đặt: thêm những người, đơn vị chưa được giới thiệu trong cuộc họp
+  const daCo = tp.map(d => [d.don_vi, ...(d.nguoi || []).map(n => n.ten)].join(' ').toLowerCase()).join(' | ');
+  thanhPhanThuongLe(s).forEach(x => { const key = x.split(/[:,]/)[0].trim().toLowerCase(); if (key && !daCo.includes(key)) tp.push({ don_vi: x, nguoi: [] }); });
   if (!tp.length) add('gach', `- ${THIEU}`);
   tp.forEach(d => {
     const nguoi = (d.nguoi || []).map(n => [n.ten, n.chuc_vu].filter(ok).join(', ') || THIEU);

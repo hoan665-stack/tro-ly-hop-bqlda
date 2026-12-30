@@ -39,7 +39,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var dangKt by remember { mutableStateOf(false) }
     val f = remember { mutableStateMapOf(
         "cqcq" to s.coQuanChuQuan, "ban" to s.tenBan, "kyhieu" to s.kyHieu, "diadiem" to s.diaDiem,
-        "chutri" to s.chuTri, "chutri_cv" to s.chuTriChucVu, "thuky" to s.thuKy, "thuky_cv" to s.thuKyChucVu, "noinhan" to s.noiNhan, "loaihop" to s.loaiHop,
+        "chutri" to s.chuTri, "chutri_cv" to s.chuTriChucVu, "thuky" to s.thuKy, "thuky_cv" to s.thuKyChucVu, "noinhan" to s.noiNhan, "loaihop" to s.loaiHop, "thanhphan" to s.thanhPhan,
     ) }
     var daLuu by remember { mutableStateOf(false) }
     var khongGui by remember { mutableStateOf(s.khongGuiRaNgoai) }
@@ -94,13 +94,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             ).forEach { (k, nhan) ->
                 OutlinedTextField(value = f[k] ?: "", onValueChange = { f[k] = it; daLuu = false }, singleLine = true, label = { Text(nhan, fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth())
             }
+            OutlinedTextField(value = f["thanhphan"] ?: "", onValueChange = { f["thanhphan"] = it; daLuu = false }, label = { Text("Thành phần tham dự thường lệ (mỗi dòng một đơn vị hoặc người)", fontFamily = BeVietnam) }, supportingText = { Text("Đưa vào biên bản khi cuộc họp không giới thiệu đủ. Vd: Văn phòng: Nguyễn Văn A, Chánh Văn phòng", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(value = f["noinhan"] ?: "", onValueChange = { f["noinhan"] = it; daLuu = false }, label = { Text("Nơi nhận (mỗi dòng một nơi)", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(value = f["loaihop"] ?: "", onValueChange = { f["loaihop"] = it; daLuu = false }, label = { Text("Các loại họp ở trang chủ (mỗi dòng một loại)", fontFamily = BeVietnam) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             Spacer(Modifier.height(8.dp))
         }
         Button(onClick = {
             s.coQuanChuQuan = f["cqcq"] ?: ""; s.tenBan = f["ban"] ?: ""; s.kyHieu = f["kyhieu"] ?: ""; s.diaDiem = f["diadiem"] ?: ""
-            s.chuTri = f["chutri"] ?: ""; s.chuTriChucVu = f["chutri_cv"] ?: ""; s.thuKy = f["thuky"] ?: ""; s.thuKyChucVu = f["thuky_cv"] ?: ""; s.noiNhan = f["noinhan"] ?: ""; s.loaiHop = f["loaihop"] ?: ""
+            s.chuTri = f["chutri"] ?: ""; s.chuTriChucVu = f["chutri_cv"] ?: ""; s.thuKy = f["thuky"] ?: ""; s.thuKyChucVu = f["thuky_cv"] ?: ""; s.noiNhan = f["noinhan"] ?: ""; s.loaiHop = f["loaihop"] ?: ""; s.thanhPhan = f["thanhphan"] ?: ""
             daLuu = true
         }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp), shape = RoundedCornerShape(14.dp)) { Text(if (daLuu) "Đã lưu" else "Lưu thông tin", fontFamily = BeVietnam) }
     }

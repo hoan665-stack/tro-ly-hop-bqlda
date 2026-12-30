@@ -24,6 +24,9 @@ class AppSettings(ctx: Context) {
     var thuKyChucVu: String get() = p.getString("thuky_cv", "") ?: ""; set(v) = p.edit().putString("thuky_cv", v).apply()
     var noiNhan: String get() = p.getString("noinhan", "Các thành phần dự họp;\nLưu: VT, Hồ sơ.") ?: ""; set(v) = p.edit().putString("noinhan", v).apply()
 
+    /** Thành phần tham dự thường lệ, mỗi dòng một đơn vị hoặc người: đưa vào biên bản khi cuộc họp không giới thiệu đủ. */
+    var thanhPhan: String get() = p.getString("thanhphan", "") ?: ""; set(v) = p.edit().putString("thanhphan", v).apply()
+    fun thanhPhanList() = thanhPhan.lines().map { it.trim().removePrefix("-").removePrefix("•").trim().trimEnd('.') }.filter { it.isNotEmpty() }
     /** Các loại họp hiện ở trang chủ, mỗi dòng một loại. */
     var loaiHop: String get() = p.getString("loaihop", LOAI_HOP_MAC_DINH) ?: LOAI_HOP_MAC_DINH; set(v) = p.edit().putString("loaihop", v).apply()
     fun loaiHopList() = loaiHop.lines().map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { LOAI_HOP_MAC_DINH.lines() }

@@ -143,7 +143,7 @@ Quy tắc:
 8b. tom_tat_nguoi: mỗi người phát biểu một mục, 1 đến 3 câu tóm ý chính người đó nêu. Dùng đúng tên hoặc nhãn như trong lời thoại.
 9. Viết tiếng Việt có dấu, đúng chính tả. Trường không có thông tin thì để chuỗi rỗng hoặc mảng rỗng.`;
 
-export async function compose(key, model, m, dictionary, chuTri, thuKy) {
+export async function compose(key, model, m, dictionary, chuTri, thuKy, thanhPhan = '') {
   const d = new Date(m.createdAt).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
   const loiThoai = (m.segments || []).map(s => `[${fmt(s.start)}] ` + (s.speaker ? speakerName(m, s.speaker) + ': ' : '') + (s.mark ? `(${MARK[s.mark]}) ` : '') + s.text).join('\n');
   const user = `Thông tin cuộc họp:
@@ -153,6 +153,7 @@ export async function compose(key, model, m, dictionary, chuTri, thuKy) {
 - Thời lượng ghi âm: ${fmt(m.durationSec)}
 - Chủ trì thường lệ: ${chuTri || 'chưa khai'}; thư ký thường lệ: ${thuKy || 'chưa khai'}
 - Thuật ngữ, tên riêng của đơn vị: ${dictionary || 'không có'}
+- Thành phần thường dự họp (dùng khi cuộc họp không giới thiệu đủ; chỉ ghi người có dấu hiệu dự họp hoặc không có thông tin ngược lại): ${thanhPhan || 'chưa khai'}
 
 ${m.diarized ? 'Lời thoại do Gemini gỡ băng từ file ghi âm, đã tách người nói. Nhãn "Người nói N" là người chưa rõ tên: giữ nguyên nhãn đó khi viết, không tự đặt tên.' : 'Lời thoại do trình duyệt chép tự động khi đang họp (không tách người nói, có thể nghe sai).'}
 Dấu (KẾT LUẬN), (GIAO VIỆC), (GHI CHÚ) là chỗ thư ký bấm đánh dấu khi đang họp: ưu tiên các câu này.

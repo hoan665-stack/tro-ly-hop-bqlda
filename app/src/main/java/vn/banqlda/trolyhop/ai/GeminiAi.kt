@@ -78,7 +78,7 @@ object GeminiAi {
             ?: throw IllegalStateException("Khóa này không dùng được mô hình Gemini Flash nào.")
     }
 
-    fun compose(key: String, model: String, m: Meeting, dictionary: String, chuTri: String, thuKy: String): Result {
+    fun compose(key: String, model: String, m: Meeting, dictionary: String, chuTri: String, thuKy: String, thanhPhan: String = ""): Result {
         val d = SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("vi")).format(Date(m.createdAt))
         val loiThoai = buildString {
             m.segments.forEach { s -> append("[").append(Meeting.fmt(s.start)).append("] "); if (s.speaker.isNotEmpty()) append(m.speakerName(s.speaker)).append(": "); s.mark?.let { append("(").append(it.label.uppercase()).append(") ") }; appendLine(s.text) }
@@ -91,6 +91,7 @@ object GeminiAi {
             - Thời lượng ghi âm: ${Meeting.fmt(m.durationSec)}
             - Chủ trì thường lệ: ${chuTri.ifBlank { "chưa khai" }}; thư ký thường lệ: ${thuKy.ifBlank { "chưa khai" }}
             - Thuật ngữ, tên riêng của đơn vị: ${dictionary.ifBlank { "không có" }}
+            - Thành phần thường dự họp (dùng khi cuộc họp không giới thiệu đủ; chỉ ghi người có dấu hiệu dự họp hoặc không có thông tin ngược lại): ${thanhPhan.ifBlank { "chưa khai" }}
 
             ${if (m.diarized) "Lời thoại do Gemini gỡ băng từ file ghi âm, đã tách người nói. Nhãn \"Người nói N\" là người chưa rõ tên: giữ nguyên nhãn đó khi viết, không tự đặt tên." else "Lời thoại do máy chép tự động trên điện thoại (không tách người nói, có thể nghe sai)."}
             Dấu (KẾT LUẬN), (GIAO VIỆC), (GHI CHÚ) là chỗ thư ký bấm đánh dấu khi đang họp: ưu tiên các câu này.
