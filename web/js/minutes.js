@@ -46,20 +46,20 @@ export function build(meeting, ai, s) {
   const thuKyTen = ok(thuKy.ten) ? thuKy.ten : s.thuKy, thuKyCv = ok(thuKy.chuc_vu) ? thuKy.chuc_vu : s.thuKyChucVu;
 
   const tenHop = ai.ten_cuoc_hop || meeting.title;
-  add('doan', `Hôm nay, vào lúc ${gio(batDau)} ngày ${ngayDai(batDau)}.`);
-  add('doan', `Tại: ${v(ai.dia_diem || s.diaDiem)}.`);
-  add('doan', `Diễn ra cuộc họp với nội dung: ${v(ok(ai.noi_dung_chinh) ? ai.noi_dung_chinh : tenHop).replace(/\.+$/, '')}.`);
+  add('doan', `Thời gian bắt đầu: ${gio(batDau)}, ngày ${ngayDai(batDau)}.`);
+  add('doan', `Địa điểm: ${v(ai.dia_diem || s.diaDiem).replace(/\.+$/, '')}.`);
   const LA = ['I', 'II', 'III', 'IV', 'V', 'VI']; let la = 0;
-  add('de_muc', `${LA[la++]}. Thành phần tham dự:`);
+  add('de_muc', `${LA[la++]}. THÀNH PHẦN THAM DỰ`);
   const tp = (Array.isArray(ai.thanh_phan) ? ai.thanh_phan : []).slice();
   // Thành phần thường lệ trong Cài đặt: thêm những người, đơn vị chưa được giới thiệu trong cuộc họp
   const daCo = tp.map(d => [d.don_vi, ...(d.nguoi || []).map(n => n.ten)].join(' ').toLowerCase()).join(' | ');
   thanhPhanThuongLe(s).forEach(x => { const key = x.split(/[:,]/)[0].trim().toLowerCase(); if (key && !daCo.includes(key)) tp.push(thuongLe(x)); });
-  add('doan', `1. Chủ trì: ${nguoi(chuTriTen, chuTri.danh_xung)}. Chức vụ: ${v(chuTriCv).replace(/\.+$/, '')}.`);
-  add('doan', `2. Thư ký: ${nguoi(thuKyTen, thuKy.danh_xung)}. Chức vụ: ${v(thuKyCv).replace(/\.+$/, '')}.`);
-  add('doan', '3. Thành phần khác:');
+  add('doan', `1. Chủ trì (chủ tọa): ${nguoi(chuTriTen, chuTri.danh_xung)}, ${v(chuTriCv).replace(/\.+$/, '')}.`);
+  add('doan', `2. Thư ký (người ghi biên bản): ${nguoi(thuKyTen, thuKy.danh_xung)}, ${v(thuKyCv).replace(/\.+$/, '')}.`);
+  const tongNguoi = parseInt(String(ai.tong_so_nguoi ?? '').replace(/\D/g, ''), 10);
+  add('doan', '3. Đại biểu tham dự' + (tongNguoi > 0 ? ` (tổng số ${tongNguoi} người)` : '') + ':');
   const boQua = [tenKhoa(chuTriTen), tenKhoa(thuKyTen)].filter(Boolean);
-  const dong = n => `${nguoi(n?.ten, n?.danh_xung)}, chức vụ: ${v(n?.chuc_vu).replace(/\.+$/, '')}.`;
+  const dong = n => `${nguoi(n?.ten, n?.danh_xung)}, ${v(n?.chuc_vu).replace(/\.+$/, '')}.`;
   let coAi = false;
   tp.forEach(d => {
     const ds = d.nguoi || [];
@@ -71,8 +71,10 @@ export function build(meeting, ai, s) {
     else { add('gach', `- ${dv}:`); con.forEach(n => add('gach', `+ ${dong(n)}`)); }
   });
   if (!coAi) add('gach', `- ${THIEU}`);
+  const vm = (ai.vang_mat || []).filter(n => ok(n.ten));
+  if (vm.length) add('doan', '4. Vắng mặt: ' + vm.map(n => nguoi(n.ten, n.danh_xung) + (ok(n.ly_do) ? ` (${n.ly_do})` : '')).join('; ') + '.');
 
-  add('de_muc', `${LA[la++]}. Nội dung cuộc họp:`);
+  add('de_muc', `${LA[la++]}. NỘI DUNG CUỘC HỌP`);
   let muc = 1;
   const bc = ai.bao_cao || [];
   if (bc.length) { add('muc_nho', `${muc++}. Báo cáo của các đơn vị`); bc.forEach(r => add('gach', `- ${v(r.don_vi)}: ` + strs(r.noi_dung).join(' '))); }
@@ -88,7 +90,7 @@ export function build(meeting, ai, s) {
   const tong = so(q.tong_so);
   if (tong > 0) {
     const pt = n => n == null ? `${THIEU} phiếu` : `${n} phiếu, chiếm ${(Math.round(n * 1000 / tong) / 10).toString().replace('.', ',')}%`;
-    add('de_muc', `${LA[la++]}. Biểu quyết:`);
+    add('de_muc', `${LA[la++]}. KẾT QUẢ BIỂU QUYẾT, THÔNG QUA`);
     if (ok(q.noi_dung)) add('doan', `Nội dung biểu quyết: ${q.noi_dung.replace(/\.+$/, '')}.`);
     add('gach', `- Tổng số phiếu: ${tong} phiếu.`);
     add('gach', `- Số phiếu tán thành: ${pt(so(q.tan_thanh))}.`);
@@ -96,7 +98,7 @@ export function build(meeting, ai, s) {
   }
 
   const kl = conclusions(ai.ket_luan);
-  add('de_muc', `${LA[la++]}. Kết luận cuộc họp:`);
+  add('de_muc', `${LA[la++]}. KẾT LUẬN CỦA CHỦ TRÌ`);
   if (!kl.length) add('doan', THIEU);
   kl.forEach((k, i) => {
     const ph = ok(k.phoiHop) ? `; phối hợp: ${k.phoiHop}` : '';
@@ -107,8 +109,7 @@ export function build(meeting, ai, s) {
   const ctn = ai.chua_thong_nhat || [];
   if (ctn.length) { add('muc_nho', 'Các vấn đề chưa thống nhất:'); ctn.forEach(r => add('gach', `- ${r.van_de || ''}: ${r.huong_xu_ly || ''}`)); }
   if (ok(ai.hop_tiep_theo)) add('doan', `Cuộc họp tiếp theo: ${ai.hop_tiep_theo}.`);
-  add('doan', `Cuộc họp kết thúc vào lúc ${gio(ketThuc)} ngày ${ngayDai(ketThuc)}, nội dung cuộc họp đã được các thành viên dự họp thông qua và cùng ký vào biên bản.`);
-  add('doan', 'Biên bản được các thành viên nhất trí thông qua và có hiệu lực kể từ ngày ký./.');
+  add('doan', `Cuộc họp kết thúc vào ${gio(ketThuc)}, ngày ${ngayDai(ketThuc)}./.`);
 
   return {
     id: meeting.id, coQuanChuQuan: s.coQuanChuQuan, tenBan: s.tenBan, so: `     /${s.kyHieu}`,

@@ -107,13 +107,11 @@ object DocxWriter {
                 }
             }
             val ky = { chuc: String, ten: String ->
-                p(run(chuc, 26, b = true), "center", after = 0) + p(run("(Ký, ghi rõ họ tên)", 26, i = true), "center", after = 1200) +
+                p(run(chuc, 26, b = true), "center", after = 1500) +
                     p(if (ten.isBlank()) run(Minutes.THIEU, 26, b = true, color = RED) else run(ten, 26, b = true), "center", after = 0)
             }
             append(p("", after = 120))
             append(table(listOf(4677, 4678), listOf(ky("THƯ KÝ", m.thuKy), ky("CHỦ TỌA", m.chuToa))))
-            append(p(run("CÁC THÀNH VIÊN KHÁC", 26, b = true), "center", before = 360, after = 0))
-            append(p(run("(Ký, ghi rõ họ tên)", 26, i = true), "center", after = 1200))
             append(p(run("Nơi nhận:", 24, b = true, i = true), "left", before = 240, after = 0))
             m.noiNhan.forEach { append(p(run("- $it", 22), "left", after = 0)) }
         }

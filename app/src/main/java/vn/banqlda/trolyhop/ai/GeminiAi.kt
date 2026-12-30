@@ -271,7 +271,7 @@ object GeminiAi {
         Bạn là thư ký cuộc họp của một cơ quan, đơn vị tại Việt Nam (cơ quan nhà nước, đơn vị sự nghiệp, doanh nghiệp hoặc tổ chức). Từ lời thoại cuộc họp, soạn nội dung tóm tắt và biên bản họp theo Nghị định 30/2020/NĐ-CP (Mẫu 1.9 Biên bản). Trả về đúng một đối tượng JSON theo lược đồ.
         Quy tắc:
         0. Thành phần tham dự, chủ trì, thư ký: lấy từ phần giới thiệu đầu cuộc họp (người điều hành giới thiệu đại biểu, đơn vị) và lời tự giới thiệu. Ghi đủ từng đơn vị và người được giới thiệu: tên đơn vị đầy đủ (không có chữ "Đại diện"), họ tên đầy đủ (không kèm ông, bà), chức vụ đầy đủ. danh_xung ghi "Ông" hoặc "Bà" chỉ khi lời giới thiệu nói rõ, không rõ thì để trống; không đoán theo tên.
-        0c. noi_dung_chinh: một câu ngắn nêu nội dung chính của cuộc họp. bieu_quyet: chỉ điền khi cuộc họp có biểu quyết, đếm phiếu (ghi số); không có thì để trống các trường.
+        0c. tong_so_nguoi: tổng số người dự họp nếu cuộc họp nêu, không nêu thì để trống. vang_mat: người, đơn vị được mời mà vắng, kèm lý do nếu có nêu. bieu_quyet: chỉ điền khi cuộc họp có biểu quyết, đếm phiếu (ghi số); không có thì để trống các trường.
         0b. Kết luận: lấy từ phần phát biểu kết luận của người chủ trì (thường ở cuối, mở đầu bằng "tôi kết luận", "thống nhất", "giao", "đề nghị"). Ghi lại đủ từng nội dung chủ trì chốt hoặc giao, mỗi việc một kết luận, với đơn vị thực hiện, phối hợp và thời hạn đúng như chủ trì nói. Chỉ ghi "?" ở yếu tố chủ trì không nói tới.
         1. Xếp nội dung theo diễn biến: báo cáo của các đơn vị, ý kiến thảo luận theo từng vấn đề, kết luận của chủ trì. Bỏ chuyện ngoài lề.
         2. Ý kiến từng đơn vị: tóm tắt, giữ ý chính và con số, không chép nguyên văn, văn phong hành chính, câu đầy đủ.
@@ -300,7 +300,8 @@ object GeminiAi {
             "ten_cuoc_hop" to str(),
             "tom_tat" to str(),
             "dia_diem" to str(),
-            "noi_dung_chinh" to str(),
+            "tong_so_nguoi" to str(),
+            "vang_mat" to arr(obj("ten" to str(), "danh_xung" to str(), "ly_do" to str())),
             "chu_tri" to nguoi(),
             "bieu_quyet" to obj("noi_dung" to str(), "tong_so" to str(), "tan_thanh" to str(), "khong_tan_thanh" to str()),
             "thu_ky" to nguoi(),

@@ -148,21 +148,19 @@ data class Minutes(
             val thuKyCv = thuKy?.optString("chuc_vu")?.takeIf { it.isNotBlank() && it != "?" } ?: s.thuKyChucVu
 
             val tenHop = ai.optString("ten_cuoc_hop").ifBlank { meeting.title }
-            add(BlockKind.DOAN, "Hôm nay, vào lúc ${gio.format(batDau)} ngày ${ngayDai.format(batDau)}.")
-            add(BlockKind.DOAN, "Tại: ${v(ai.optString("dia_diem").ifBlank { s.diaDiem })}.")
-            add(BlockKind.DOAN, "Diễn ra cuộc họp với nội dung: ${v(ai.optString("noi_dung_chinh").ifBlank { tenHop }).trimEnd('.')}.")
+            add(BlockKind.DOAN, "Thời gian bắt đầu: ${gio.format(batDau)}, ngày ${ngayDai.format(batDau)}.")
+            add(BlockKind.DOAN, "Địa điểm: ${v(ai.optString("dia_diem").ifBlank { s.diaDiem }).trimEnd('.')}.")
             var soLa = 0
             fun la() = listOf("I", "II", "III", "IV", "V", "VI")[soLa++]
-            add(BlockKind.DE_MUC, "${la()}. Thành phần tham dự:")
+            add(BlockKind.DE_MUC, "${la()}. THÀNH PHẦN THAM DỰ")
             val tp = JSONArray(); ai.optJSONArray("thanh_phan")?.let { a -> for (i in 0 until a.length()) tp.put(a.get(i)) }
             // Thành phần thường lệ trong Cài đặt: thêm những người, đơn vị chưa được giới thiệu trong cuộc họp
             val daCo = (0 until tp.length()).joinToString(" | ") { i -> val d = tp.getJSONObject(i); (listOf(d.optString("don_vi")) + (d.optJSONArray("nguoi")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("ten") } } ?: emptyList())).joinToString(" ") }.lowercase()
             s.thanhPhanList().forEach { x -> val k = x.split(':', ',').first().trim().lowercase(); if (k.isNotEmpty() && !daCo.contains(k)) tp.put(thuongLe(x)) }
-            val ct = nguoi(chuTriTen, chuTri?.optString("danh_xung"))
-            val tk = nguoi(thuKyTen, thuKy?.optString("danh_xung"))
-            add(BlockKind.DOAN, "1. Chủ trì: $ct. Chức vụ: ${v(chuTriCv).trimEnd('.')}.")
-            add(BlockKind.DOAN, "2. Thư ký: $tk. Chức vụ: ${v(thuKyCv).trimEnd('.')}.")
-            add(BlockKind.DOAN, "3. Thành phần khác:")
+            add(BlockKind.DOAN, "1. Chủ trì (chủ tọa): ${nguoi(chuTriTen, chuTri?.optString("danh_xung"))}, ${v(chuTriCv).trimEnd('.')}.")
+            add(BlockKind.DOAN, "2. Thư ký (người ghi biên bản): ${nguoi(thuKyTen, thuKy?.optString("danh_xung"))}, ${v(thuKyCv).trimEnd('.')}.")
+            val tong = ai.optString("tong_so_nguoi").filter { it.isDigit() }.toIntOrNull()?.takeIf { it > 0 }
+            add(BlockKind.DOAN, "3. Đại biểu tham dự" + (tong?.let { " (tổng số $it người)" } ?: "") + ":")
             val boQua = listOf(tenKhoa(chuTriTen), tenKhoa(thuKyTen)).filter { it.isNotEmpty() }
             var coAi = false
             for (i in 0 until tp.length()) {
@@ -172,13 +170,16 @@ data class Minutes(
                 if (ds.isNotEmpty() && con.isEmpty()) continue
                 coAi = true
                 val dv = daiDien(d.optString("don_vi"))
-                fun dong(n: JSONObject?) = nguoi(n?.optString("ten"), n?.optString("danh_xung")) + ", chức vụ: " + v(n?.optString("chuc_vu")).trimEnd('.') + "."
+                fun dong(n: JSONObject?) = nguoi(n?.optString("ten"), n?.optString("danh_xung")) + ", " + v(n?.optString("chuc_vu")).trimEnd('.') + "."
                 if (con.size <= 1) add(BlockKind.GACH, "- $dv: " + dong(con.firstOrNull()))
                 else { add(BlockKind.GACH, "- $dv:"); con.forEach { add(BlockKind.GACH, "+ " + dong(it)) } }
             }
             if (!coAi) add(BlockKind.GACH, "- $THIEU")
+            ai.optJSONArray("vang_mat")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("ten").isNotBlank() && it.optString("ten") != "?" } }?.takeIf { it.isNotEmpty() }?.let { vm ->
+                add(BlockKind.DOAN, "4. Vắng mặt: " + vm.joinToString("; ") { n -> nguoi(n.optString("ten"), n.optString("danh_xung")) + (n.optString("ly_do").takeIf { it.isNotBlank() && it != "?" }?.let { " ($it)" } ?: "") } + ".")
+            }
 
-            add(BlockKind.DE_MUC, "${la()}. Nội dung cuộc họp:")
+            add(BlockKind.DE_MUC, "${la()}. NỘI DUNG CUỘC HỌP")
             var muc = 1
             ai.optJSONArray("bao_cao")?.takeIf { it.length() > 0 }?.let { a ->
                 add(BlockKind.MUC_NHO, "${muc++}. Báo cáo của các đơn vị")
@@ -195,19 +196,19 @@ data class Minutes(
             if (muc == 1) add(BlockKind.DOAN, THIEU)
 
             ai.optJSONObject("bieu_quyet")?.let { q ->
-                val tong = q.optString("tong_so").filter { it.isDigit() }.toIntOrNull() ?: return@let
-                if (tong <= 0) return@let
+                val tongPhieu = q.optString("tong_so").filter { it.isDigit() }.toIntOrNull() ?: return@let
+                if (tongPhieu <= 0) return@let
                 fun so(x: String) = x.filter { it.isDigit() }.toIntOrNull()
-                fun pt(n: Int?) = if (n == null) "$THIEU phiếu" else "$n phiếu, chiếm ${"%.1f".format(Locale("vi"), n * 100.0 / tong).removeSuffix(",0")}%"
-                add(BlockKind.DE_MUC, "${la()}. Biểu quyết:")
+                fun pt(n: Int?) = if (n == null) "$THIEU phiếu" else "$n phiếu, chiếm ${"%.1f".format(Locale("vi"), n * 100.0 / tongPhieu).removeSuffix(",0")}%"
+                add(BlockKind.DE_MUC, "${la()}. KẾT QUẢ BIỂU QUYẾT, THÔNG QUA")
                 q.optString("noi_dung").takeIf { it.isNotBlank() && it != "?" }?.let { add(BlockKind.DOAN, "Nội dung biểu quyết: ${it.trimEnd('.')}.") }
-                add(BlockKind.GACH, "- Tổng số phiếu: $tong phiếu.")
+                add(BlockKind.GACH, "- Tổng số phiếu: $tongPhieu phiếu.")
                 add(BlockKind.GACH, "- Số phiếu tán thành: ${pt(so(q.optString("tan_thanh")))}.")
                 add(BlockKind.GACH, "- Số phiếu không tán thành: ${pt(so(q.optString("khong_tan_thanh")))}.")
             }
 
             val kl = conclusions(ai.optJSONArray("ket_luan"))
-            add(BlockKind.DE_MUC, "${la()}. Kết luận cuộc họp:")
+            add(BlockKind.DE_MUC, "${la()}. KẾT LUẬN CỦA CHỦ TRÌ")
             if (kl.isEmpty()) add(BlockKind.DOAN, THIEU)
             kl.forEachIndexed { i, k ->
                 val phoiHop = k.phoiHop.takeIf { it.isNotBlank() && it != "?" }?.let { "; phối hợp: $it" } ?: ""
@@ -220,8 +221,7 @@ data class Minutes(
                 for (i in 0 until a.length()) { val r = a.getJSONObject(i); add(BlockKind.GACH, "- ${r.optString("van_de")}: ${r.optString("huong_xu_ly")}") }
             }
             ai.optString("hop_tiep_theo").takeIf { it.isNotBlank() && it != "?" }?.let { add(BlockKind.DOAN, "Cuộc họp tiếp theo: $it.") }
-            add(BlockKind.DOAN, "Cuộc họp kết thúc vào lúc ${gio.format(ketThuc)} ngày ${ngayDai.format(ketThuc)}, nội dung cuộc họp đã được các thành viên dự họp thông qua và cùng ký vào biên bản.")
-            add(BlockKind.DOAN, "Biên bản được các thành viên nhất trí thông qua và có hiệu lực kể từ ngày ký./.")
+            add(BlockKind.DOAN, "Cuộc họp kết thúc vào ${gio.format(ketThuc)}, ngày ${ngayDai.format(ketThuc)}./.")
 
             return Minutes(
                 coQuanChuQuan = s.coQuanChuQuan, tenBan = s.tenBan, so = "     /${s.kyHieu}",
