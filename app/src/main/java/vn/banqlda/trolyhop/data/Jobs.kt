@@ -94,7 +94,7 @@ object Jobs {
                 Minutes.save(id, Minutes.build(m, r.json, s))
                 _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
             } catch (t: Throwable) {
-                _ai.value = AiState(id, error = t.message ?: "Chưa soạn được")
+                _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa soạn được")
             }
         }
     }
@@ -140,11 +140,20 @@ object Jobs {
                 Minutes.save(id, Minutes.build(named, r.json, s))
                 _ai.value = AiState(id, note = "Gemini đã gỡ băng, tách ${named.speakerLabels().size} người nói và soạn biên bản. Anh bấm vào tên người nói ở thẻ Lời thoại để đổi tên thật.")
             } catch (t: Throwable) {
-                _ai.value = AiState(id, error = t.message ?: "Chưa xử lý được")
+                _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa xử lý được")
             } finally {
                 up?.let { u -> withContext(Dispatchers.IO) { GeminiAi.deleteFile(key, u.name) } }
             }
         }
+    }
+
+    /** Lỗi mạng đổi sang lời dễ hiểu; file ghi âm vẫn còn, có thể làm lại hoặc lập biên bản trên máy. */
+    private fun loiMang(t: Throwable): String? = when (t) {
+        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException ->
+            "Điện thoại chưa có mạng internet nên chưa kết nối được Gemini. Anh bật Wi-Fi hoặc dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên. Không có mạng thì có thể bật Không gửi ra ngoài trong Cài đặt để lập biên bản trên máy."
+        is java.net.SocketTimeoutException, is javax.net.ssl.SSLException, is java.io.InterruptedIOException ->
+            "Mạng chập chờn nên kết nối Gemini bị ngắt giữa chừng. Anh thử lại khi sóng ổn định hơn. File ghi âm vẫn còn nguyên."
+        else -> null
     }
 
     private const val KHONG_GUI = "Đang bật Không gửi ra ngoài trong Cài đặt, nên app không gửi cho Gemini. Anh bấm Lập biên bản trên máy."
