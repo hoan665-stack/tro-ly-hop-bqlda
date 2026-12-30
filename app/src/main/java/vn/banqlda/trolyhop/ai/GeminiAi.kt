@@ -239,7 +239,7 @@ object GeminiAi {
                 .put(JSONObject().put("file_data", JSONObject().put("mime_type", f.mime).put("file_uri", f.uri)))
                 .put(JSONObject().put("text", prompt)))))
             .put("generationConfig", gen)
-        val r = generate(key, model, req, readTimeout = 900_000)
+        val r = generate(key, model, req, readTimeout = (durationSec * 3000).toInt().coerceIn(240_000, 900_000))
         val a = r.json.optJSONArray("loi_thoai") ?: JSONArray()
         val raw = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("noi_dung").isNotBlank() }
         val starts = raw.map { giay(it.optString("bat_dau")) }

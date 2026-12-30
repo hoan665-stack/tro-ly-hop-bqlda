@@ -72,7 +72,12 @@ fun MinutesPane(m: Meeting, tab: Int, onSettings: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             if (ai.progress >= 0f) LinearProgressIndicator(progress = { ai.progress }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)), color = Mau.Thep, trackColor = Mau.Vien)
             else LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)), color = Mau.Thep, trackColor = Mau.Vien)
-            Text("Cuộc họp 1 giờ thường mất vài phút. Anh có thể rời màn hình này, app vẫn làm tiếp.", style = MaterialTheme.typography.bodySmall, color = Mau.MucPhu, modifier = Modifier.padding(top = 6.dp))
+            var bayGio by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(ai.startedAt) { while (true) { bayGio = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Text("Đã chờ ${vn.banqlda.trolyhop.data.Meeting.fmt((bayGio - ai.startedAt) / 1000f)}. Cuộc họp 1 giờ thường mất vài phút; anh có thể rời màn hình này.", style = MaterialTheme.typography.bodySmall, color = Mau.MucPhu, modifier = Modifier.weight(1f))
+                TextButton(onClick = { Jobs.cancelAi() }) { Text("Hủy", fontFamily = BeVietnam, color = Mau.Do) }
+            }
         }
         if (ai.meetingId == m.id && !ai.running) (ai.error ?: ai.note)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = if (ai.error != null) Mau.Do else Mau.XanhLa, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

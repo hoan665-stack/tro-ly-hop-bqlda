@@ -19,7 +19,9 @@ const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 
 let rec = null, live = null;              // phiên ghi đang chạy
-let job = { id: null, running: false, stage: '', progress: -1, error: null, note: null };
+let job = { id: null, running: false, stage: '', progress: -1, error: null, note: null, startedAt: 0 };
+let runId = 0;
+setInterval(() => { const el = document.getElementById('cho'); if (el && job.running) el.textContent = fmt((Date.now() - job.startedAt) / 1000); }, 1000);
 const setJob = p => { job = { ...job, ...p }; if (location.hash.startsWith('#/hop/' + job.id)) route(); };
 
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
@@ -250,14 +252,15 @@ async function tabMinutes(body, m, mins, tab, s, audio) {
   let h = '';
   if (running) h += `<div class="pad"><b>${esc(job.stage || 'Gemini đang soạn biên bản')}${job.progress >= 0 ? ': ' + Math.round(job.progress * 100) + '%' : ''}</b>
     <div class="bar ${job.progress < 0 ? 'indet' : ''}"><i style="width:${job.progress >= 0 ? job.progress * 100 : 30}%"></i></div>
-    <div class="muted">Cuộc họp 1 giờ thường mất vài phút. Giữ trang này mở cho đến khi xong.</div></div>`;
+    <div class="row"><span class="muted sp1">Đã chờ <span id="cho">${fmt((Date.now() - job.startedAt) / 1000)}</span>. Cuộc họp 1 giờ thường mất vài phút. Giữ trang này mở cho đến khi xong.</span><button class="btn sm ghost err" id="huy">Hủy</button></div></div>`;
   if (job.id === m.id && !job.running && (job.error || job.note)) h += `<div class="pad ${job.error ? 'err' : 'ok'}">${esc(job.error || job.note).replace(/\n/g, '<br>')}${job.error && job.error.includes('Cài đặt') ? ' <a href="#/cai-dat">Mở Cài đặt</a>' : ''}</div>`;
+  const wireCancel = () => { const b = document.getElementById('huy'); if (b) b.onclick = () => { runId++; job = { id: m.id, running: false, note: 'Đã hủy. File ghi âm vẫn còn, anh có thể bấm làm lại.' }; route(); }; };
   if (!mins) {
     h += `<div class="pad"><h3>Chưa có biên bản</h3>${s.khongGuiRaNgoai
       ? '<p class="muted">Đang bật Không gửi ra ngoài: app lập biên bản ngay trên máy từ lời thoại và các chỗ đã đánh dấu. Chỗ thiếu hiện chữ đỏ để thư ký điền.</p>'
       : '<p class="muted">Gemini nghe lại toàn bộ file ghi âm, gỡ băng, tách từng người nói, rồi soạn tóm tắt và biên bản theo Mẫu 1.9 NĐ 30/2020 kèm bảng phân công. Anh sửa trực tiếp trên tờ biên bản trước khi xuất Word.</p><p class="err">Gói Gemini miễn phí cho phép Google dùng nội dung gửi lên. Không dùng cho cuộc họp có nội dung mật.</p>'}</div>
       <div class="bottom"><button class="btn primary wide" id="go" ${job.running ? 'disabled' : ''}>${s.khongGuiRaNgoai ? 'Lập biên bản trên máy' : 'Gemini nghe lại và soạn biên bản'}</button></div>`;
-    body.innerHTML = h;
+    body.innerHTML = h; wireCancel();
     $('#go').onclick = () => s.khongGuiRaNgoai ? localMinutes(m.id) : geminiFromAudio(m.id);
     return;
   }
@@ -268,7 +271,7 @@ async function tabMinutes(body, m, mins, tab, s, audio) {
       ${mins.canhBao.length ? `<h3 class="warnh">Cần kiểm tra lại</h3>${mins.canhBao.map(c => `<div class="warn">${esc(c)}</div>`).join('')}` : ''}</div>`;
   } else h += sheet(mins);
   h += `<div class="bottom"><button class="btn" id="more" ${job.running ? 'disabled' : ''}>Thêm</button><button class="btn yellow wide" id="word">Xuất Word</button></div>`;
-  body.innerHTML = h;
+  body.innerHTML = h; wireCancel();
   if (tab === 2) wireSheet(body, m, mins);
   $('#word').onclick = async () => { const r = await shareOrDownload(toDocx(mins), `Bien-ban-${slug(m.title)}.docx`); if (r) toast(r); };
   $('#more').onclick = () => dlg(`<h3>Thêm</h3><div class="acts col">
@@ -329,14 +332,15 @@ async function geminiFromAudio(id) {
   let m = await db.getMeeting(id);
   let audio = await db.audioBlob(id);
   if (!audio) return composeFromText(id);
-  setJob({ id, running: true, error: null, note: null, stage: 'Đang chuẩn bị file ghi âm', progress: 0 });
+  const my = ++runId; const sj = p => { if (my === runId) setJob(p); };
+  setJob({ id, running: true, startedAt: Date.now(), error: null, note: null, stage: 'Đang chuẩn bị file ghi âm', progress: 0 });
   let up = null;
   try {
     let mime = (audio.type || '').split(';')[0];
-    if (!GEMINI_MIME.includes(mime)) { setJob({ stage: 'Đang chuyển file sang MP3' }); audio = await toMp3(audio, p => setJob({ progress: p })); mime = 'audio/mpeg'; }
-    setJob({ stage: `Đang gửi file ghi âm lên Gemini (${Math.ceil(audio.size / 1048576)} MB)`, progress: 0 });
-    up = await G.upload(key, audio, mime, m.title.slice(0, 60), p => setJob({ progress: p }));
-    setJob({ stage: 'Gemini đang nghe lại và gỡ băng, tách người nói', progress: -1 });
+    if (!GEMINI_MIME.includes(mime)) { sj({ stage: 'Đang chuyển file sang MP3' }); audio = await toMp3(audio, p => sj({ progress: p })); mime = 'audio/mpeg'; }
+    sj({ stage: `Đang gửi file ghi âm lên Gemini (${Math.ceil(audio.size / 1048576)} MB)`, progress: 0 });
+    up = await G.upload(key, audio, mime, m.title.slice(0, 60), p => sj({ progress: p }));
+    sj({ stage: 'Gemini đang nghe lại và gỡ băng, tách người nói', progress: -1 });
     let model = s.model;
     const saveModel = async md => { model = md; if (md !== s.model) await S.save({ model: md }); };
     const t = await G.withModel(key, s.model, saveModel, md => G.transcribe(key, md, up.part, m, S.tuDien(s), m.durationSec));
@@ -344,13 +348,13 @@ async function geminiFromAudio(id) {
     if (!m.diarized && !m.liveSegments) m.liveSegments = m.segments;
     const keep = Object.fromEntries(Object.entries(m.speakers || {}).filter(([k]) => t.segments.some(x => x.speaker === k)));
     m = { ...m, segments: applyMarkers(t.segments, m.markers || []), diarized: true, speakers: { ...t.names, ...keep } };
-    await db.putMeeting(m);
-    setJob({ stage: 'Gemini đang soạn biên bản' });
+    if (my !== runId) return; await db.putMeeting(m);
+    sj({ stage: 'Gemini đang soạn biên bản' });
     const r = await G.withModel(key, model, saveModel, md => G.compose(key, md, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; ')));
-    await db.putMinutes(build(m, r.json, s));
+    if (my !== runId) return; await db.putMinutes(build(m, r.json, s));
     const n = new Set(m.segments.map(x => x.speaker)).size;
-    setJob({ running: false, note: `Gemini đã gỡ băng, tách ${n} người nói và soạn biên bản. Chạm vào tên người nói ở thẻ Lời thoại để sửa nếu chưa đúng.` });
-  } catch (e) { setJob({ running: false, error: e.message || String(e) }); }
+    sj({ running: false, note: `Gemini đã gỡ băng, tách ${n} người nói và soạn biên bản. Chạm vào tên người nói ở thẻ Lời thoại để sửa nếu chưa đúng.` });
+  } catch (e) { sj({ running: false, error: e.message || String(e) }); }
   finally { if (up?.name) G.deleteFile(key, up.name); }
 }
 async function composeFromText(id) {
@@ -360,13 +364,14 @@ async function composeFromText(id) {
   if (!key) { job = { id, running: false, error: 'Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước.' }; route(); return; }
   const m = await db.getMeeting(id);
   if (!(m.segments || []).length) { job = { id, running: false, error: 'Chưa có lời thoại để soạn.' }; route(); return; }
-  setJob({ id, running: true, error: null, note: null, stage: 'Gemini đang soạn biên bản', progress: -1 });
+  const my = ++runId; const sj = p => { if (my === runId) setJob(p); };
+  setJob({ id, running: true, startedAt: Date.now(), error: null, note: null, stage: 'Gemini đang soạn biên bản', progress: -1 });
   try {
     let model = s.model;
     const r = await G.withModel(key, s.model, async md => { model = md; if (md !== s.model) await S.save({ model: md }); }, md => G.compose(key, md, m, S.tuDien(s), s.chuTri, s.thuKy, (s.thanhPhan || '').split('\n').filter(x => x.trim()).join('; ')));
-    await db.putMinutes(build(m, r.json, s));
-    setJob({ running: false, note: `Đã soạn bằng ${model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.` });
-  } catch (e) { setJob({ running: false, error: e.message || String(e) }); }
+    if (my !== runId) return; await db.putMinutes(build(m, r.json, s));
+    sj({ running: false, note: `Đã soạn bằng ${model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.` });
+  } catch (e) { sj({ running: false, error: e.message || String(e) }); }
 }
 async function localMinutes(id) {
   const s = await S.load(); const m = await db.getMeeting(id);

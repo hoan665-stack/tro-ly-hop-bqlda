@@ -75,8 +75,11 @@ object Jobs {
     }
 
     // ---- Soạn biên bản bằng Gemini ----
-    data class AiState(val meetingId: String = "", val running: Boolean = false, val error: String? = null, val note: String? = null, val stage: String = "", val progress: Float = -1f)
+    data class AiState(val meetingId: String = "", val running: Boolean = false, val error: String? = null, val note: String? = null, val stage: String = "", val progress: Float = -1f, val startedAt: Long = System.currentTimeMillis(), val run: Int = 0)
     private val _ai = MutableStateFlow(AiState())
+    @Volatile private var aiRun = 0
+    /** Hủy lượt soạn đang chạy: kết quả về sau (nếu có) sẽ bị bỏ qua. */
+    fun cancelAi() { if (_ai.value.running) { aiRun++; _ai.value = AiState(_ai.value.meetingId, note = "Đã hủy. File ghi âm vẫn còn, anh có thể bấm làm lại.") } }
     val ai: StateFlow<AiState> = _ai
 
     fun composeMinutes(ctx: Context, id: String) {
@@ -88,13 +91,15 @@ object Jobs {
         if (key.isBlank()) { _ai.value = AiState(id, error = "Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước."); return }
         if (m.segments.isEmpty()) { _ai.value = AiState(id, error = "Chưa có lời thoại để soạn."); return }
         _ai.value = AiState(id, running = true)
+        val my = ++aiRun
         App.scope.launch {
             try {
                 val r = withContext(Dispatchers.IO) { GeminiAi.withModel(key, s.model, { if (it != s.model) s.model = it }) { md -> GeminiAi.compose(key, md, m, MeetingStore.dictionaryForAsr(ctx), s.chuTri, s.thuKy, s.thanhPhanList().joinToString("; ")) } }
+                if (my != aiRun) return@launch
                 Minutes.save(id, Minutes.build(m, r.json, s))
-                _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
+                if (my == aiRun) _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
             } catch (t: Throwable) {
-                _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa soạn được")
+                if (my == aiRun) _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa soạn được")
             }
         }
     }
@@ -121,27 +126,30 @@ object Jobs {
         if (key.isBlank()) { _ai.value = AiState(id, error = "Chưa có khóa Gemini. Anh vào Cài đặt nhập khóa trước."); return }
         if (!MeetingStore.audio(m).exists()) { composeMinutes(ctx, id); return }
         _ai.value = AiState(id, running = true, stage = "Đang nén file ghi âm", progress = 0f)
+        val my = ++aiRun
         App.scope.launch {
             var up: GeminiAi.Uploaded? = null
             try {
-                val f = withContext(Dispatchers.IO) { compressed(app, m) { p -> _ai.value = _ai.value.copy(progress = p) } }
-                _ai.value = _ai.value.copy(stage = "Đang gửi file ghi âm lên Gemini (${f.length() / 1_048_576 + 1} MB)", progress = 0f)
-                up = withContext(Dispatchers.IO) { GeminiAi.upload(key, f, "audio/aac", m.title.take(60)) { p -> _ai.value = _ai.value.copy(progress = p) } }
+                val f = withContext(Dispatchers.IO) { compressed(app, m) { p -> if (my == aiRun) _ai.value = _ai.value.copy(progress = p) } }
+                if (my == aiRun) _ai.value = _ai.value.copy(stage = "Đang gửi file ghi âm lên Gemini (${f.length() / 1_048_576 + 1} MB)", progress = 0f)
+                up = withContext(Dispatchers.IO) { GeminiAi.upload(key, f, "audio/aac", m.title.take(60)) { p -> if (my == aiRun) _ai.value = _ai.value.copy(progress = p) } }
 
-                _ai.value = _ai.value.copy(stage = "Gemini đang nghe lại và gỡ băng, tách người nói", progress = -1f)
+                if (my == aiRun) _ai.value = _ai.value.copy(stage = "Gemini đang nghe lại và gỡ băng, tách người nói", progress = -1f)
                 var model = s.model
                 val t = withContext(Dispatchers.IO) { GeminiAi.withModel(key, s.model, { model = it; if (it != s.model) s.model = it }) { md -> GeminiAi.transcribe(key, md, up!!, m, MeetingStore.dictionaryForAsr(app), m.durationSec) } }
                 val cur = MeetingStore.get(id) ?: m
                 val backup = File(MeetingStore.dir(id), "loi-thoai-truc-tiep.json")
                 if (!cur.diarized && !backup.exists()) backup.writeText(cur.toJson().toString())
                 val named = cur.copy(segments = Meeting.applyMarkers(t.segments, cur.markers), diarized = true, speakers = t.names + cur.speakers.filterKeys { k -> t.segments.any { it.speaker == k } })
+                if (my != aiRun) return@launch
                 MeetingStore.save(named)
-                _ai.value = _ai.value.copy(stage = "Gemini đang soạn biên bản")
+                if (my == aiRun) _ai.value = _ai.value.copy(stage = "Gemini đang soạn biên bản")
                 val r = withContext(Dispatchers.IO) { GeminiAi.withModel(key, model, { if (it != s.model) s.model = it }) { md -> GeminiAi.compose(key, md, named, MeetingStore.dictionaryForAsr(app), s.chuTri, s.thuKy, s.thanhPhanList().joinToString("; ")) } }
+                if (my != aiRun) return@launch
                 Minutes.save(id, Minutes.build(named, r.json, s))
-                _ai.value = AiState(id, note = "Gemini đã gỡ băng, tách ${named.speakerLabels().size} người nói và soạn biên bản. Anh bấm vào tên người nói ở thẻ Lời thoại để đổi tên thật.")
+                if (my == aiRun) _ai.value = AiState(id, note = "Gemini đã gỡ băng, tách ${named.speakerLabels().size} người nói và soạn biên bản. Anh bấm vào tên người nói ở thẻ Lời thoại để đổi tên thật.")
             } catch (t: Throwable) {
-                _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa xử lý được")
+                if (my == aiRun) _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa xử lý được")
             } finally {
                 up?.let { u -> withContext(Dispatchers.IO) { GeminiAi.deleteFile(key, u.name) } }
             }
