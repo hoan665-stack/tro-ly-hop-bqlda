@@ -99,7 +99,7 @@ object Jobs {
                 Minutes.save(id, Minutes.build(m, r.json, s))
                 if (my == aiRun) _ai.value = AiState(id, note = "Đã soạn bằng ${r.model}. Anh đọc lại, sửa trực tiếp trên tờ biên bản.")
             } catch (t: Throwable) {
-                if (my == aiRun) _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa soạn được")
+                if (my == aiRun) _ai.value = AiState(id, error = loiMang(t, ctx) ?: t.message ?: "Chưa soạn được")
             }
         }
     }
@@ -149,7 +149,7 @@ object Jobs {
                 Minutes.save(id, Minutes.build(named, r.json, s))
                 if (my == aiRun) _ai.value = AiState(id, note = "Gemini đã gỡ băng, tách ${named.speakerLabels().size} người nói và soạn biên bản. Anh bấm vào tên người nói ở thẻ Lời thoại để đổi tên thật.")
             } catch (t: Throwable) {
-                if (my == aiRun) _ai.value = AiState(id, error = loiMang(t) ?: t.message ?: "Chưa xử lý được")
+                if (my == aiRun) _ai.value = AiState(id, error = loiMang(t, ctx) ?: t.message ?: "Chưa xử lý được")
             } finally {
                 up?.let { u -> withContext(Dispatchers.IO) { GeminiAi.deleteFile(key, u.name) } }
             }
@@ -157,12 +157,21 @@ object Jobs {
     }
 
     /** Lỗi mạng đổi sang lời dễ hiểu; file ghi âm vẫn còn, có thể làm lại hoặc lập biên bản trên máy. */
-    private fun loiMang(t: Throwable): String? = when (t) {
-        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException ->
-            "Điện thoại chưa có mạng internet nên chưa kết nối được Gemini. Anh bật Wi-Fi hoặc dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên. Không có mạng thì có thể bật Không gửi ra ngoài trong Cài đặt để lập biên bản trên máy."
-        is java.net.SocketTimeoutException, is javax.net.ssl.SSLException, is java.io.InterruptedIOException ->
-            "Mạng chập chờn nên kết nối Gemini bị ngắt giữa chừng. Anh thử lại khi sóng ổn định hơn. File ghi âm vẫn còn nguyên."
-        else -> null
+    /** Điện thoại có mạng thật (đã kiểm tra ra được internet) hay không. */
+    private fun coMang(ctx: Context): Boolean = runCatching {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        val nc = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(true)
+
+    private fun loiMang(t: Throwable, ctx: Context): String? {
+        val ketNoi = t is java.net.UnknownHostException || t is java.net.ConnectException || t is java.net.NoRouteToHostException || t is java.net.SocketException
+        val dut = t is java.net.SocketTimeoutException || t is javax.net.ssl.SSLException || t is java.io.InterruptedIOException
+        if (!ketNoi && !dut) return null
+        val chiTiet = " (Chi tiết: ${t.javaClass.simpleName}: ${t.message ?: ""})"
+        if (!coMang(ctx)) return "Điện thoại chưa có mạng internet nên chưa kết nối được Gemini. Anh bật Wi-Fi hoặc dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên. Không có mạng thì có thể bật Không gửi ra ngoài trong Cài đặt để lập biên bản trên máy.$chiTiet"
+        if (dut) return "Kết nối tới Gemini bị ngắt giữa chừng, app đã thử lại 3 lần. Anh bấm lại khi sóng ổn định hơn. File ghi âm vẫn còn nguyên.$chiTiet"
+        return "Điện thoại đang có mạng nhưng không kết nối được máy chủ Google, app đã thử lại 3 lần. Thường do: Wi-Fi cơ quan chặn dịch vụ Google; app bị chế độ tiết kiệm pin chặn mạng khi chạy nền; hoặc mạng đang chuyển giữa Wi-Fi và 4G. Anh thử: tắt Wi-Fi để dùng 4G rồi bấm lại; trong Cài đặt điện thoại, mục Pin của app chọn Không hạn chế. File ghi âm vẫn còn nguyên.$chiTiet"
     }
 
     private const val KHONG_GUI = "Đang bật Không gửi ra ngoài trong Cài đặt, nên app không gửi cho Gemini. Anh bấm Lập biên bản trên máy."

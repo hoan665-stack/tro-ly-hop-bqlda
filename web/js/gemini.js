@@ -22,8 +22,15 @@ function loi(code, body) {
 }
 async function http(method, url, key, body) {
   let r;
-  try { r = await fetch(url, { method, headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
-  catch (e) { throw new Error('Không kết nối được Gemini. Anh kiểm tra mạng rồi thử lại.'); }
+  for (let lan = 1; ; lan++) {
+    try { r = await fetch(url, { method, headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); break; }
+    catch (e) {
+      if (lan < 3) { await new Promise(ok => setTimeout(ok, lan === 1 ? 3000 : 8000)); continue; }
+      throw new Error(navigator.onLine === false
+        ? 'Máy chưa có mạng internet nên chưa kết nối được Gemini. Anh bật Wi-Fi hoặc dữ liệu di động rồi bấm lại. File ghi âm vẫn còn nguyên.'
+        : `Máy đang có mạng nhưng không kết nối được máy chủ Google, app đã thử lại 3 lần. Thường do Wi-Fi cơ quan chặn dịch vụ Google, hoặc mạng đang chuyển giữa Wi-Fi và 4G. Anh thử chuyển sang 4G rồi bấm lại. File ghi âm vẫn còn nguyên. (Chi tiết: ${e.message})`);
+    }
+  }
   const t = await r.text();
   if (!r.ok) { const e = loi(r.status, t); e.code = r.status; throw e; }
   return t ? JSON.parse(t) : {};

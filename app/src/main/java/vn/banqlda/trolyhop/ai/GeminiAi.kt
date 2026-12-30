@@ -18,7 +18,19 @@ object GeminiAi {
 
     class Result(val json: JSONObject, val inputTokens: Int, val outputTokens: Int, val model: String)
 
-    private fun http(method: String, url: String, key: String, body: String? = null, readTimeout: Int = 300_000): Pair<Int, String> {
+    /** Lỗi kết nối tạm thời (DNS, chuyển Wi-Fi sang 4G, sóng yếu): đợi rồi thử lại, tối đa 3 lần. */
+    fun <T> thuLai(block: () -> T): T {
+        var lan = 0
+        while (true) {
+            try { return block() }
+            catch (e: java.io.IOException) {
+                if (e is java.io.FileNotFoundException || ++lan >= 3) throw e
+                Thread.sleep(if (lan == 1) 3_000 else 8_000)
+            }
+        }
+    }
+
+    private fun http(method: String, url: String, key: String, body: String? = null, readTimeout: Int = 300_000): Pair<Int, String> = thuLai {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 20_000; c.readTimeout = readTimeout
@@ -31,7 +43,7 @@ object GeminiAi {
         val code = c.responseCode
         val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         c.disconnect()
-        return code to text
+        code to text
     }
 
     private fun loi(code: Int, body: String): String {
@@ -175,7 +187,9 @@ object GeminiAi {
     // ---- Gửi file ghi âm (Files API, tải lên kiểu resumable) ----
     class Uploaded(val name: String, val uri: String, val mime: String)
 
-    fun upload(key: String, f: java.io.File, mime: String, displayName: String, onProgress: (Float) -> Unit): Uploaded {
+    fun upload(key: String, f: java.io.File, mime: String, displayName: String, onProgress: (Float) -> Unit): Uploaded = thuLai { upload1(key, f, mime, displayName, onProgress) }
+
+    private fun upload1(key: String, f: java.io.File, mime: String, displayName: String, onProgress: (Float) -> Unit): Uploaded {
         val start = URL("https://generativelanguage.googleapis.com/upload/v1beta/files").openConnection() as HttpURLConnection
         start.requestMethod = "POST"; start.doOutput = true; start.connectTimeout = 20_000; start.readTimeout = 60_000
         start.setRequestProperty("x-goog-api-key", key)
