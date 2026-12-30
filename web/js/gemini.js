@@ -16,7 +16,7 @@ function loi(code, body) {
   else if (code === 400 && /location/i.test(msg)) viet = 'Gemini chưa phục vụ miễn phí ở nơi anh đang dùng.';
   else if (code === 401 || code === 403) viet = 'Khóa Gemini không đúng hoặc chưa được phép dùng. Anh vào Cài đặt kiểm tra lại.';
   else if (code === 404) viet = 'Không có mô hình này. Anh vào Cài đặt, bấm Kiểm tra khóa để chọn mô hình khác.';
-  else if (code === 429) viet = 'Đã hết lượt miễn phí của Gemini trong lúc này. Anh thử lại sau vài phút hoặc sang ngày mai.';
+  else if (code === 429) viet = 'Mô hình này đã hết lượt miễn phí của Gemini.';
   else if (code >= 500) viet = 'Máy chủ Gemini đang bận. Anh thử lại sau ít phút.';
   else viet = 'Gemini báo lỗi.';
   return new Error(viet + goc);
@@ -33,7 +33,7 @@ async function http(method, url, key, body) {
     }
   }
   const t = await r.text();
-  if (!r.ok) { const e = loi(r.status, t); e.code = r.status; throw e; }
+  if (!r.ok) { const e = loi(r.status, t); e.code = r.status; e.body = t; throw e; }
   return t ? JSON.parse(t) : {};
 }
 
@@ -45,6 +45,27 @@ export async function listModels(key) {
 }
 class ModelUnavailable extends Error { }
 class ModelBusy extends Error { }
+// 429: hết hạn mức miễn phí của mô hình này (theo phút hoặc theo ngày). Hạn mức tính riêng từng mô hình.
+class ModelQuota extends Error { }
+function quota(e) {
+  const q = new ModelQuota(e.message); q.theoNgay = false; q.doiGiay = null;
+  try {
+    for (const d of JSON.parse(e.body).error.details || []) {
+      if ((d.violations || []).some(v => /PerDay/i.test(v.quotaId || ''))) q.theoNgay = true;
+      if (d.retryDelay) q.doiGiay = Math.round(parseFloat(String(d.retryDelay).replace(/[^\d.]/g, '')));
+    }
+  } catch { }
+  return q;
+}
+// Giờ máy lúc hạn mức theo ngày của Gemini được làm mới (0 giờ theo giờ Thái Bình Dương).
+export function gioLamMoi() {
+  const now = new Date();
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric', timeZoneName: 'shortOffset' }).formatToParts(now).map(x => [x.type, x.value]));
+  const off = parseInt((p.timeZoneName || 'GMT-8').replace('GMT', '') || '-8', 10);
+  const t = new Date(Date.UTC(+p.year, +p.month - 1, +p.day + 1, -off));
+  const homNay = t.toDateString() === now.toDateString();
+  return `${t.getHours()} giờ` + (t.getMinutes() ? ` ${t.getMinutes()}` : '') + (homNay ? ' chiều nay' : ` ngày ${t.getDate()}/${t.getMonth() + 1}`);
+}
 /** Danh sách mô hình nên thử: mô hình anh chọn (nếu có), Flash mới nhất, rồi Flash Lite. */
 export async function candidates(key, wanted) {
   const list = await listModels(key);
@@ -63,16 +84,27 @@ export async function candidates(key, wanted) {
 }
 /** Chạy với mô hình tốt nhất; mô hình nào Google từ chối thì tự chuyển sang mô hình kế tiếp. */
 export async function withModel(key, wanted, onModel, fn) {
-  let last;
+  let last, hetLuot = 0, soMoHinh = 0;
   for (const m of (await candidates(key, wanted)).slice(0, 6)) {
+    soMoHinh++;
     for (let lan = 0; lan < 3; lan++) {
       try { const r = await fn(m); await onModel?.(m); return r; }
       catch (e) {
         if (e instanceof ModelUnavailable) { last = e; break; }
         if (e instanceof ModelBusy) { last = e; if (lan < 2) await new Promise(r => setTimeout(r, lan ? 15000 : 5000)); continue; }
+        if (e instanceof ModelQuota) {
+          last = e;
+          // hết lượt theo phút: đợi đúng thời gian Google báo rồi thử lại một lần; hết lượt theo ngày: sang mô hình khác ngay
+          if (!e.theoNgay && lan === 0 && e.doiGiay > 0 && e.doiGiay <= 65) { await new Promise(r => setTimeout(r, (e.doiGiay + 2) * 1000)); continue; }
+          hetLuot++; break;
+        }
         throw e;
       }
     }
+  }
+  if (last instanceof ModelQuota && hetLuot === soMoHinh) {
+    const goc = (last.message.split('\n')[1] || '');
+    throw new Error(`Khóa Gemini này đã dùng hết lượt miễn phí hôm nay ở tất cả mô hình Flash (app đã thử ${soMoHinh} mô hình). Google làm mới lượt miễn phí lúc ${gioLamMoi()} (giờ trên máy). Anh bấm lại sau giờ đó. Nếu cần dùng nhiều hơn, anh bật thanh toán cho khóa trong Google AI Studio. File ghi âm vẫn còn nguyên.` + (goc ? '\n' + goc : ''));
   }
   throw last || new Error('Chưa tìm được mô hình Gemini dùng được.');
 }
@@ -95,6 +127,7 @@ async function generate(key, model, req) {
   catch (e) {
     if (e.code === 404 || /no longer available/i.test(e.message)) throw new ModelUnavailable(e.message);
     if ([500, 503, 504].includes(e.code)) throw new ModelBusy(e.message);
+    if (e.code === 429) throw quota(e);
     throw e;
   }
   const cand = (r.candidates || [])[0];

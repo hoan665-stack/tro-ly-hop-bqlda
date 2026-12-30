@@ -97,7 +97,7 @@ object GeminiAi {
             code == 400 && msg.contains("location", true) -> "Gemini chưa phục vụ miễn phí ở nơi anh đang dùng."
             code == 401 || code == 403 -> "Khóa Gemini không đúng hoặc chưa được phép dùng. Anh vào Cài đặt kiểm tra lại."
             code == 404 -> "Không có mô hình này. Anh vào Cài đặt, bấm Kiểm tra khóa để chọn mô hình khác."
-            code == 429 -> "Đã hết lượt miễn phí của Gemini trong lúc này. Anh thử lại sau vài phút hoặc sang ngày mai."
+            code == 429 -> "Mô hình này đã hết lượt miễn phí của Gemini."
             code in 500..599 -> "Máy chủ Gemini đang bận. Anh thử lại sau ít phút."
             else -> "Gemini báo lỗi."
         }
@@ -119,6 +119,28 @@ object GeminiAi {
     class ModelUnavailable(msg: String) : IllegalStateException(msg)
     /** Google báo máy chủ hoặc mô hình đang quá tải (500, 503, 504): đợi rồi thử lại, hoặc đổi mô hình. */
     class ModelBusy(msg: String) : IllegalStateException(msg)
+    /** 429: hết hạn mức miễn phí của mô hình này (theo phút hoặc theo ngày). Hạn mức tính riêng từng mô hình. */
+    class ModelQuota(msg: String, val theoNgay: Boolean, val doiGiay: Int?) : IllegalStateException(msg)
+
+    private fun quota(body: String): ModelQuota {
+        val e = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
+        val d = e?.optJSONArray("details")
+        var ngay = false; var doi: Int? = null
+        if (d != null) for (i in 0 until d.length()) {
+            val o = d.getJSONObject(i)
+            o.optJSONArray("violations")?.let { v -> for (j in 0 until v.length()) if (v.getJSONObject(j).optString("quotaId").contains("PerDay", true)) ngay = true }
+            o.optString("retryDelay").takeIf { it.isNotBlank() }?.let { doi = it.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull()?.toInt() }
+        }
+        return ModelQuota(loi(429, body), ngay, doi)
+    }
+
+    /** Giờ VN lúc hạn mức theo ngày của Gemini được làm mới (0 giờ theo giờ Thái Bình Dương). */
+    fun gioLamMoi(): String {
+        val la = java.time.ZoneId.of("America/Los_Angeles")
+        val t = java.time.ZonedDateTime.now(la).toLocalDate().plusDays(1).atStartOfDay(la).withZoneSameInstant(java.time.ZoneId.systemDefault())
+        val homNay = java.time.LocalDate.now() == t.toLocalDate()
+        return "${t.hour} giờ" + (if (t.minute > 0) " ${t.minute}" else "") + (if (homNay) " chiều nay" else " ngày ${t.dayOfMonth}/${t.monthValue}")
+    }
 
     /** Danh sách mô hình nên thử, theo thứ tự: mô hình anh chọn (nếu có), Flash mới nhất, rồi Flash Lite. */
     fun candidates(key: String, wanted: String): List<String> {
@@ -140,13 +162,23 @@ object GeminiAi {
     /** Chạy với mô hình tốt nhất; mô hình nào Google từ chối thì tự chuyển sang mô hình kế tiếp. */
     fun <T> withModel(key: String, wanted: String, onModel: (String) -> Unit, block: (String) -> T): T {
         var last: Throwable? = null
+        var hetLuot = 0; var soMoHinh = 0
         for (m in candidates(key, wanted).take(6)) {
+            soMoHinh++
             for (lan in 0..2) {
                 try { return block(m).also { onModel(m) } }
                 catch (e: ModelUnavailable) { last = e; break }
                 catch (e: ModelBusy) { last = e; if (lan < 2) Thread.sleep(if (lan == 0) 5_000 else 15_000) }
+                catch (e: ModelQuota) {
+                    last = e
+                    // hết lượt theo phút: đợi đúng thời gian Google báo rồi thử lại một lần; hết lượt theo ngày: sang mô hình khác ngay
+                    val doi = e.doiGiay
+                    if (!e.theoNgay && lan == 0 && doi != null && doi in 1..65) Thread.sleep((doi + 2) * 1000L) else { hetLuot++; break }
+                }
             }
         }
+        if (last is ModelQuota && hetLuot == soMoHinh)
+            throw IllegalStateException("Khóa Gemini này đã dùng hết lượt miễn phí hôm nay ở tất cả mô hình Flash (app đã thử $soMoHinh mô hình). Google làm mới lượt miễn phí lúc ${gioLamMoi()} (giờ Việt Nam). Anh bấm lại sau giờ đó. Nếu cần dùng nhiều hơn, anh bật thanh toán cho khóa trong Google AI Studio. File ghi âm vẫn còn nguyên." + (last.message?.substringAfter("\n", "")?.let { "\n$it" } ?: ""))
         throw last ?: IllegalStateException("Chưa tìm được mô hình Gemini dùng được.")
     }
 
@@ -204,6 +236,7 @@ object GeminiAi {
         val (code, body) = http("POST", "$BASE/models/$model:generateContent", key, req.toString(), readTimeout)
         if (code == 404 || (code in 400..403 && body.contains("no longer available", true))) throw ModelUnavailable(loi(code, body))
         if (code == 500 || code == 503 || code == 504) throw ModelBusy(loi(code, body))
+        if (code == 429) throw quota(body)
         if (code !in 200..299) throw IllegalStateException(loi(code, body))
         val r = JSONObject(body)
         val cand = r.optJSONArray("candidates")?.optJSONObject(0)
